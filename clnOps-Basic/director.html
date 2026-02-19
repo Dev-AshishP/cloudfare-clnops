@@ -1,0 +1,1517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#10B981">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Little Seeds — Director</title>
+
+  <!-- 1. Supabase FIRST -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- 2. Tailwind with custom tokens -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'] },
+          colors: {
+            background: '#F7F8FA',
+            primary: '#10B981',
+            dark: '#1C1C1E',
+            surface: '#FFFFFF'
+          },
+          borderRadius: { app: '1.25rem' }
+        }
+      }
+    }
+  </script>
+
+  <!-- 3. Alpine deferred -->
+  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+  <!-- 4. Fonts + Icons -->
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <style>
+    [x-cloak] { display: none !important; }
+    * { -webkit-tap-highlight-color: transparent; }
+
+    html { font-size: 16.5px; }
+    @media (min-width: 640px)  { html { font-size: 17px; } }
+    @media (min-width: 1024px) { html { font-size: 17.5px; } }
+
+    body { background: #F7F8FA; font-family: 'Plus Jakarta Sans', sans-serif; }
+    input, select, textarea { font-size: 16px !important; }
+
+    /* Therapy badges */
+    .badge-pt { background:#dbeafe; color:#1d4ed8 }
+    .badge-ot { background:#fef3c7; color:#b45309 }
+    .badge-st { background:#f3e8ff; color:#7c3aed }
+    .badge-bt { background:#fce7f3; color:#be185d }
+    .badge-si { background:#d1fae5; color:#059669 }
+    .badge-other { background:#f1f5f9; color:#475569 }
+
+    /* Scrollbars */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Toast */
+    .toast {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 9999; padding: 10px 20px; border-radius: 12px;
+      font-weight: 700; font-size: .85rem;
+      box-shadow: 0 4px 20px rgba(0,0,0,.18); white-space: nowrap;
+    }
+    .toast.success { background: #10B981; color: #fff; }
+    .toast.error   { background: #ef4444; color: #fff; }
+
+    /* Form helpers */
+    .form-label {
+      display: block; font-size: .72rem; font-weight: 800;
+      color: #6b7280; text-transform: uppercase;
+      letter-spacing: .08em; margin-bottom: 5px;
+    }
+    .form-input {
+      width: 100%; border: 1.5px solid #e5e7eb; border-radius: 12px;
+      padding: .62rem .9rem; outline: none;
+      transition: border .15s; background: #fff;
+      font-weight: 600;
+    }
+    .form-input:focus { border-color: #10B981; }
+
+    /* Modals */
+    .modal-bg { background: rgba(28,28,30,.5); backdrop-filter: blur(3px); }
+    .modal-box { border-radius: 1.5rem 1.5rem 0 0; max-height: 92vh; overflow-y: auto; }
+
+    /* Drawer */
+    .drawer-slide { transition: transform .28s cubic-bezier(.4,0,.2,1); }
+    input[type="date"] { color-scheme: light; }
+  </style>
+</head>
+
+<body class="bg-background text-dark font-sans antialiased pb-24" x-data="directorApp()" x-init="init()" x-cloak>
+
+  <!-- ░░ LOADING ░░ -->
+  <div x-show="loading" class="fixed inset-0 bg-dark flex flex-col items-center justify-center z-50">
+    <div class="w-16 h-16 bg-primary/20 rounded-2xl flex items-center justify-center mb-5">
+      <i class="fa-solid fa-seedling text-primary text-3xl"></i>
+    </div>
+    <p class="text-white text-xl font-black">Little Seeds</p>
+    <p class="text-gray-400 text-sm font-bold mt-1 mb-8">Director Dashboard</p>
+    <i class="fa-solid fa-spinner fa-spin text-primary text-2xl"></i>
+  </div>
+
+  <!-- ░░ TOAST ░░ -->
+  <div x-show="toast" x-transition class="toast" :class="toast?.type || 'success'" x-text="toast?.msg"></div>
+
+  <!-- ░░ MAIN ░░ -->
+  <div x-show="!loading">
+
+    <!-- ══ STICKY HEADER ══ -->
+    <header class="bg-white/80 backdrop-blur-md sticky top-0 z-50 border-b border-gray-100">
+      <div class="max-w-3xl mx-auto px-4 py-3.5 flex justify-between items-center">
+        <!-- Left: menu + logo -->
+        <div class="flex items-center gap-3">
+          <button @click="menuOpen=true"
+            class="w-10 h-10 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center hover:bg-gray-100 transition">
+            <i class="fa-solid fa-bars text-dark"></i>
+          </button>
+          <button @click="setView('sessions')" class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-dark text-white rounded-xl flex items-center justify-center font-black text-sm shadow">
+              ./c
+            </div>
+            <div>
+              <h1 class="text-base font-black leading-tight">Little <span class="text-primary">Seeds</span></h1>
+              <p class="text-[10px] font-bold text-gray-400 uppercase tracking-widest" x-text="headerSubtitle()"></p>
+            </div>
+          </button>
+        </div>
+        <!-- Right: name + logout -->
+        <div class="flex items-center gap-3">
+          <div class="text-right hidden sm:block">
+            <p class="text-xs font-bold text-dark" x-text="profile ? profile.first_name + ' ' + (profile.last_name||'') : ''"></p>
+            <p class="text-[10px] text-gray-400" x-text="profile?.role || ''"></p>
+          </div>
+          <button @click="logout()"
+            class="w-10 h-10 rounded-full bg-red-50 text-red-500 flex items-center justify-center hover:bg-red-100 transition"
+            title="Logout">
+            <i class="fa-solid fa-arrow-right-from-bracket text-sm"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ══ MENU DRAWER ══ -->
+    <div x-show="menuOpen" x-transition.opacity class="fixed inset-0 z-50 bg-dark/50 backdrop-blur-sm" @click.self="menuOpen=false">
+      <div class="h-full w-[82%] max-w-xs bg-white shadow-2xl p-5 flex flex-col" x-transition>
+        <div class="flex justify-between items-center mb-6">
+          <div>
+            <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Director Menu</p>
+            <p class="text-lg font-black">Workspace</p>
+          </div>
+          <button class="w-10 h-10 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center" @click="menuOpen=false">
+            <i class="fa-solid fa-xmark text-gray-500"></i>
+          </button>
+        </div>
+        <div class="space-y-1.5 flex-1">
+          <template x-for="item in navItems" :key="item.view">
+            <button @click="setView(item.view); menuOpen=false"
+              class="w-full text-left px-4 py-3 rounded-2xl font-bold hover:bg-gray-50 border border-gray-100 flex justify-between items-center transition"
+              :class="view===item.view ? 'bg-primary/5 border-primary/20 text-primary' : ''">
+              <span><i :class="'fa-solid ' + item.icon + ' mr-2.5 text-gray-400'"></i><span x-text="item.label"></span></span>
+              <i class="fa-solid fa-chevron-right text-gray-300 text-xs"></i>
+            </button>
+          </template>
+        </div>
+        <div class="pt-5 border-t border-gray-100 mt-4">
+          <p class="text-[10px] text-gray-400 font-bold">Clinic: <span x-text="clinicName" class="text-dark"></span></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ MAIN CONTENT ══ -->
+    <main class="max-w-3xl mx-auto p-4 sm:p-5 space-y-5">
+
+      <!-- ── Error banner ── -->
+      <div x-show="pageError" class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm font-bold">
+        <i class="fa-solid fa-triangle-exclamation mr-2"></i><span x-text="pageError"></span>
+      </div>
+
+      <!-- ── Skeleton ── -->
+      <template x-if="loading">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <template x-for="i in 4"><div class="bg-gray-100 rounded-app h-28 animate-pulse"></div></template>
+        </div>
+      </template>
+
+      <!-- ══════════════════════════════════════════════
+           STAT TILES — shown on all views
+      ══════════════════════════════════════════════ -->
+      <section x-show="!loading" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+
+        <button @click="setView('sessions')"
+          class="text-left p-4 rounded-app bg-surface shadow-sm border border-gray-50 hover:shadow-md transition-all active:scale-95">
+          <div class="flex justify-between items-start mb-2">
+            <div class="p-2 bg-green-100 text-primary rounded-xl"><i class="fa-solid fa-calendar-check"></i></div>
+            <span class="text-[10px] font-bold text-gray-400 bg-gray-50 px-2 py-1 rounded-lg">Today</span>
+          </div>
+          <h3 class="text-2xl font-black" x-text="stats.todaysSessions || 0"></h3>
+          <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Sessions</p>
+          <p class="text-[10px] font-bold text-primary mt-1" x-show="(stats.completedSessions||0)>0" x-text="stats.completedSessions+' done'"></p>
+        </button>
+
+        <button @click="setView('patients')"
+          class="text-left p-4 rounded-app bg-surface shadow-sm border border-gray-50 hover:shadow-md transition-all active:scale-95">
+          <div class="p-2 bg-blue-100 text-blue-600 rounded-xl mb-2 w-fit"><i class="fa-solid fa-users"></i></div>
+          <h3 class="text-2xl font-black" x-text="stats.activePatients || 0"></h3>
+          <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Active Patients</p>
+        </button>
+
+        <button @click="setView('payments')"
+          class="text-left p-4 rounded-app bg-surface shadow-sm border border-gray-50 hover:shadow-md transition-all active:scale-95">
+          <div class="flex justify-between items-start mb-2">
+            <div class="p-2 bg-purple-100 text-purple-600 rounded-xl"><i class="fa-solid fa-indian-rupee-sign"></i></div>
+            <span class="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-1 rounded-lg">Today</span>
+          </div>
+          <h3 class="text-2xl font-black" x-text="fmt(stats.todaysCollection||0)"></h3>
+          <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Collection</p>
+        </button>
+
+        <button @click="setView('payments')"
+          class="text-left p-4 rounded-app bg-surface shadow-sm border border-red-50 hover:shadow-md transition-all active:scale-95">
+          <div class="flex justify-between items-start mb-2">
+            <div class="p-2 bg-red-100 text-red-500 rounded-xl"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <span class="text-[10px] font-bold text-red-500 bg-red-50 px-2 py-1 rounded-lg">Due</span>
+          </div>
+          <h3 class="text-2xl font-black text-red-500" x-text="stats.lowBalance || 0"></h3>
+          <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Wallet Dues</p>
+        </button>
+      </section>
+
+      <!-- ══════════════════════════════════════════════
+           VIEW: SESSIONS
+      ══════════════════════════════════════════════ -->
+      <div x-show="view==='sessions'" class="space-y-4">
+
+        <!-- Header row -->
+        <div class="flex justify-between items-center px-1">
+          <div>
+            <h2 class="text-lg font-black">Sessions</h2>
+            <p class="text-xs text-gray-500 font-bold" x-text="sessionsView.length + ' sessions · ' + fDate(sessionDate)"></p>
+          </div>
+          <button @click="openAddSession()"
+            class="px-4 py-2 rounded-xl bg-dark text-white text-sm font-black hover:opacity-90 active:scale-95 transition">
+            <i class="fa-solid fa-plus mr-1.5"></i>Add
+          </button>
+        </div>
+
+        <!-- Date navigation -->
+        <div class="flex items-center gap-2">
+          <button @click="setSessionDate(todayISO())"
+            class="px-3 py-2 rounded-xl text-xs font-black flex-shrink-0 transition"
+            :class="sessionDate===todayISO() ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'">
+            Today
+          </button>
+          <button @click="shiftSessionDate(-1)"
+            class="w-9 h-9 rounded-xl bg-gray-100 text-gray-600 flex items-center justify-center hover:bg-gray-200 active:scale-95 transition flex-shrink-0">
+            <i class="fa-solid fa-chevron-left text-xs"></i>
+          </button>
+          <div class="flex-1 relative min-w-0">
+            <div class="flex items-center justify-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-2 cursor-pointer hover:border-primary/40 transition"
+              @click="$refs.sessionDatePicker.showPicker ? $refs.sessionDatePicker.showPicker() : $refs.sessionDatePicker.click()">
+              <i class="fa-regular fa-calendar text-gray-400 text-xs flex-shrink-0"></i>
+              <span class="text-sm font-black text-dark truncate" x-text="sessionDate ? fDate(sessionDate) : 'Pick a date'"></span>
+            </div>
+            <input type="date" x-ref="sessionDatePicker" x-model="sessionDate"
+              @change="loadSessions()" class="absolute inset-0 opacity-0 w-full cursor-pointer" tabindex="-1">
+          </div>
+          <button @click="shiftSessionDate(1)"
+            class="w-9 h-9 rounded-xl bg-gray-100 text-gray-600 flex items-center justify-center hover:bg-gray-200 active:scale-95 transition flex-shrink-0">
+            <i class="fa-solid fa-chevron-right text-xs"></i>
+          </button>
+        </div>
+
+        <!-- Sub tabs: Sessions | Report -->
+        <div class="flex gap-1 bg-gray-100 p-1 rounded-2xl">
+          <button @click="sessionsTab='list'"
+            class="flex-1 py-2 rounded-xl text-xs font-black transition"
+            :class="sessionsTab==='list' ? 'bg-white text-dark shadow-sm' : 'text-gray-500 hover:text-gray-700'">
+            <i class="fa-regular fa-calendar-check mr-1.5"></i>Sessions
+          </button>
+          <button @click="sessionsTab='report'; loadSessionReport()"
+            class="flex-1 py-2 rounded-xl text-xs font-black transition"
+            :class="sessionsTab==='report' ? 'bg-white text-dark shadow-sm' : 'text-gray-500 hover:text-gray-700'">
+            <i class="fa-solid fa-chart-bar mr-1.5"></i>Report
+          </button>
+        </div>
+
+        <!-- SESSIONS LIST PANEL -->
+        <div x-show="sessionsTab==='list'" class="space-y-3">
+
+          <!-- Loading skeleton -->
+          <template x-if="sessionsLoading">
+            <div class="space-y-3">
+              <template x-for="i in 4"><div class="bg-gray-100 rounded-app h-24 animate-pulse"></div></template>
+            </div>
+          </template>
+
+          <!-- Empty -->
+          <div x-show="!sessionsLoading && sessionsView.length===0"
+            class="text-center py-12 text-gray-400 bg-white rounded-app border border-gray-100">
+            <i class="fa-solid fa-calendar text-4xl mb-3 opacity-20"></i>
+            <p class="font-bold">No sessions for this date</p>
+          </div>
+
+          <!-- Hour-grouped horizontal scroll -->
+          <template x-for="group in sessionsGroupedByHour()" :key="group.hourLabel">
+            <div class="space-y-2">
+              <div class="flex items-center gap-3 px-1">
+                <span class="text-xs font-black text-gray-500 uppercase tracking-widest" x-text="group.hourLabel"></span>
+                <div class="flex-1 h-px bg-gray-100"></div>
+                <span class="text-[10px] font-bold text-gray-400" x-text="group.sessions.length + ' session' + (group.sessions.length>1?'s':'')"></span>
+              </div>
+              <div class="flex overflow-x-auto no-scrollbar gap-3 pb-1 snap-x">
+                <template x-for="s in group.sessions" :key="s.id">
+                  <div class="min-w-[185px] max-w-[185px] snap-start flex-shrink-0 bg-white border rounded-2xl p-3 cursor-pointer transition hover:shadow-md"
+                    :class="s.status==='Completed' ? 'border-green-100' : (s.status==='Cancelled' ? 'border-red-100 opacity-60' : 'border-gray-100')">
+
+                    <!-- Patient — tap opens drawer -->
+                    <div @click="openDrawerFromSession(s)" class="mb-2">
+                      <div class="flex items-center gap-2 mb-1.5">
+                        <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-black text-xs flex-shrink-0"
+                          x-text="initials(s.patient?.first_name, s.patient?.last_name)"></div>
+                        <div class="min-w-0">
+                          <p class="font-black text-dark text-xs truncate leading-tight"
+                            x-text="(s.patient?.first_name||'')+' '+(s.patient?.last_name||'')"></p>
+                          <p class="text-[9px] text-gray-400 font-bold uppercase truncate"
+                            x-text="('Dr '+(s.therapist?.first_name||'?'))+' · '+(sessionLabel(s)||'—')"></p>
+                        </div>
+                      </div>
+                      <span class="text-[10px] font-black px-2 py-0.5 rounded-lg"
+                        :class="sessionStatusClass(s)" x-text="sessionStatusText(s)"></span>
+                    </div>
+
+                    <!-- Action buttons -->
+                    <div class="flex gap-1 flex-wrap" @click.stop>
+                      <button @click="markPresent(s)"
+                        :disabled="s.status==='Completed'||s.status==='Cancelled'||s.attendance_status==='Absent'"
+                        :class="(s.status==='Completed'||s.status==='Cancelled'||s.attendance_status==='Absent') ? 'opacity-40 cursor-not-allowed' : 'hover:bg-green-100'"
+                        class="px-2 py-1 rounded-lg bg-green-50 text-green-700 border border-green-100 text-[10px] font-black">✓</button>
+                      <button @click="markAbsent(s)"
+                        :disabled="s.status==='Completed'||s.status==='Cancelled'||s.attendance_status==='Absent'"
+                        :class="(s.status==='Completed'||s.status==='Cancelled'||s.attendance_status==='Absent') ? 'opacity-40 cursor-not-allowed' : 'hover:bg-yellow-100'"
+                        class="px-2 py-1 rounded-lg bg-yellow-50 text-yellow-700 border border-yellow-100 text-[10px] font-black">A</button>
+                      <button @click="openSessionEdit(s)"
+                        :disabled="s.status==='Completed'||s.status==='Cancelled'"
+                        :class="(s.status==='Completed'||s.status==='Cancelled') ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-100'"
+                        class="px-2 py-1 rounded-lg bg-gray-50 text-gray-600 border border-gray-100 text-[10px] font-black">✏</button>
+                      <button @click="doCancel(s)"
+                        :disabled="s.status==='Completed'||s.status==='Cancelled'"
+                        :class="(s.status==='Completed'||s.status==='Cancelled') ? 'opacity-40 cursor-not-allowed' : 'hover:bg-red-100'"
+                        class="px-2 py-1 rounded-lg bg-red-50 text-red-600 border border-red-100 text-[10px] font-black">✕</button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- REPORT PANEL -->
+        <div x-show="sessionsTab==='report'" class="space-y-3">
+          <!-- Range chips -->
+          <div class="flex gap-2 flex-wrap">
+            <template x-for="r in [{id:'thisMonth',label:'This Month'},{id:'lastMonth',label:'Last Month'},{id:'nextMonth',label:'Next Month'},{id:'custom',label:'Custom'}]" :key="r.id">
+              <button @click="reportRange=r.id; r.id!=='custom' && loadSessionReport()"
+                class="px-3 py-2 rounded-xl font-black text-xs transition"
+                :class="reportRange===r.id ? 'bg-dark text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
+                x-text="r.label"></button>
+            </template>
+          </div>
+          <div x-show="reportRange==='custom'" class="flex gap-2">
+            <input type="date" x-model="reportFrom" class="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm font-bold">
+            <input type="date" x-model="reportTo" class="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm font-bold">
+            <button @click="loadSessionReport()" class="px-4 py-2 rounded-xl bg-primary text-white text-sm font-black">Go</button>
+          </div>
+
+          <!-- Search bar -->
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-400 text-xs"></i>
+            <input type="text" x-model="reportPatientSearch" @input="reportPatientSearch=$event.target.value"
+              placeholder="Search patient in this range…"
+              class="w-full pl-8 pr-3 py-2.5 border border-gray-200 rounded-xl text-sm font-bold outline-none focus:ring-2 focus:ring-primary bg-white">
+          </div>
+
+          <!-- Summary chips (clickable filters) -->
+          <div class="bg-white border border-gray-100 rounded-app p-3">
+            <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2.5">Summary</p>
+            <div class="flex gap-2 flex-wrap">
+              <button @click="sessionReportFilter=''"
+                class="px-3 py-1.5 rounded-xl text-xs font-black border transition"
+                :class="sessionReportFilter==='' ? 'bg-dark text-white border-dark' : 'bg-gray-50 text-gray-600 border-gray-100 hover:bg-gray-100'">
+                All <span x-text="reportSummary.total||0"></span>
+              </button>
+              <button @click="sessionReportFilter='present'; reportPatientView=false"
+                class="px-3 py-1.5 rounded-xl text-xs font-black border transition"
+                :class="sessionReportFilter==='present' ? 'bg-green-600 text-white border-green-600' : 'bg-green-50 text-green-700 border-green-100 hover:bg-green-100'">
+                ✓ <span x-text="reportSummary.present||0"></span>
+              </button>
+              <button @click="sessionReportFilter='absent'; reportPatientView=false"
+                class="px-3 py-1.5 rounded-xl text-xs font-black border transition"
+                :class="sessionReportFilter==='absent' ? 'bg-orange-500 text-white border-orange-500' : 'bg-orange-50 text-orange-700 border-orange-100 hover:bg-orange-100'">
+                Absent <span x-text="reportSummary.absent||0"></span>
+              </button>
+              <button @click="sessionReportFilter='cancelled'; reportPatientView=false"
+                class="px-3 py-1.5 rounded-xl text-xs font-black border transition"
+                :class="sessionReportFilter==='cancelled' ? 'bg-red-600 text-white border-red-600' : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-100'">
+                Cancelled <span x-text="reportSummary.cancelled||0"></span>
+              </button>
+            </div>
+          </div>
+
+          <div x-show="sessionReportFilter !== '' || reportPatientSearch" class="mt-3 pt-3 border-t border-gray-100">
+            <button @click="reportPatientView = !reportPatientView"
+              class="w-full py-2 rounded-xl text-xs font-black border transition"
+              :class="reportPatientView ? 'bg-dark text-white border-dark' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'">
+              <i class="fa-solid fa-users mr-1.5"></i>
+              <span x-text="reportPatientView ? 'Hide patient breakdown' : 'Show patient breakdown'"></span>
+            </button>
+          </div>
+          </div>
+          
+          <!-- Patient breakdown (shown when toggled) -->
+          <div x-show="reportPatientView" class="bg-white border border-gray-100 rounded-app overflow-hidden">
+            <div
+              class="grid grid-cols-5 text-[10px] font-black text-gray-400 px-3 py-2 border-b border-gray-100 bg-gray-50 uppercase tracking-widest">
+              <div class="col-span-2">Patient</div>
+              <div class="text-center">Total</div>
+              <div class="text-center text-green-600">✓</div>
+              <div class="text-center text-orange-500">A</div>
+            </div>
+            <template x-for="row in reportPatientBreakdown()" :key="row.patientId">
+              <div class="grid grid-cols-5 px-3 py-2.5 border-b border-gray-50 last:border-0 hover:bg-gray-50 cursor-pointer"
+                @click="openDrawer(row.patient)">
+                <div class="col-span-2 font-black text-dark text-sm truncate"
+                  x-text="(row.patient?.first_name||'')+' '+(row.patient?.last_name||'')"></div>
+                <div class="text-center text-sm font-black" x-text="row.total"></div>
+                <div class="text-center text-sm font-black text-green-600" x-text="row.present"></div>
+                <div class="text-center text-sm font-black text-orange-500" x-text="row.absent"></div>
+              </div>
+            </template>
+            <div x-show="reportPatientBreakdown().length===0" class="text-center py-6 text-gray-400 text-sm font-bold">No matching
+              patients</div>
+          </div>
+
+          <div x-show="reportLoading" class="text-center py-8 text-gray-400"><i class="fa-solid fa-spinner fa-spin text-xl"></i></div>
+
+          <!-- Grouped by date -->
+          <template x-for="group in reportGroupedByDate()" :key="group.date">
+            <div class="bg-white rounded-app border border-gray-100 overflow-hidden">
+              <div @click="group._open = !group._open"
+                class="flex justify-between items-center px-4 py-3 border-b border-gray-50 cursor-pointer select-none hover:bg-gray-50">
+                <div>
+                  <p class="font-black text-dark text-sm" x-text="fDate(group.date)"></p>
+                  <p class="text-[10px] text-gray-400 font-bold" x-text="group.sessions.length+' sessions'"></p>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span x-show="(group.presentCount||0)>0" class="text-[10px] font-black px-2 py-1 rounded-lg bg-green-50 text-green-700" x-text="group.presentCount+' ✓'"></span>
+                  <span x-show="(group.absentCount||0)>0" class="text-[10px] font-black px-2 py-1 rounded-lg bg-orange-50 text-orange-700" x-text="group.absentCount+' absent'"></span>
+                  <i class="fa-solid fa-chevron-down text-gray-300 text-xs transition-transform" :class="group._open ? 'rotate-180':''"></i>
+                </div>
+              </div>
+              <template x-if="group._open">
+                <div class="divide-y divide-gray-50">
+                  <template x-for="s in group.sessions" :key="s.id">
+                    <div @click="openDrawerFromSession(s)"
+                      class="flex justify-between items-center px-4 py-3 cursor-pointer hover:bg-gray-50 transition">
+                      <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-black text-xs"
+                          x-text="initials(s.patient?.first_name, s.patient?.last_name)"></div>
+                        <div>
+                          <p class="font-black text-dark text-sm" x-text="(s.patient?.first_name||'')+' '+(s.patient?.last_name||'')"></p>
+                          <p class="text-[10px] text-gray-400 font-bold" x-text="fTime(s.start_time)+' · '+(s.therapist?.first_name||'')"></p>
+                        </div>
+                      </div>
+                      <span class="text-[10px] font-black px-2.5 py-1.5 rounded-xl" :class="sessionStatusClass(s)" x-text="sessionStatusText(s)"></span>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </template>
+
+          <div x-show="!reportLoading && reportGroupedByDate().length===0"
+            class="text-center py-10 text-gray-400 bg-white rounded-app border border-gray-100">
+            <p class="font-bold">No sessions — change range or filters</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════
+           VIEW: PATIENTS
+      ══════════════════════════════════════════════ -->
+      <div x-show="view==='patients'" class="space-y-4">
+        <div class="flex justify-between items-center px-1">
+          <h2 class="text-lg font-black">Patient Directory</h2>
+          <button @click="openAddPatient()"
+            class="px-4 py-2 rounded-xl bg-dark text-white text-sm font-black hover:opacity-90 active:scale-95 transition">
+            <i class="fa-solid fa-user-plus mr-1.5"></i>New
+          </button>
+        </div>
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-4 top-3.5 text-gray-400 text-sm"></i>
+          <input type="text" x-model="patientSearchTerm" @input="applyPatientFilter()"
+            placeholder="Search name, mobile, UHID…"
+            class="w-full bg-white border border-gray-100 rounded-2xl py-3 pl-11 pr-4 font-bold text-dark text-sm shadow-sm focus:ring-2 focus:ring-primary outline-none">
+        </div>
+
+        <!-- Skeleton -->
+        <template x-if="patientsLoading">
+          <div class="space-y-3">
+            <template x-for="i in 5"><div class="bg-gray-100 rounded-app h-20 animate-pulse"></div></template>
+          </div>
+        </template>
+
+        <div x-show="!patientsLoading" class="space-y-3">
+          <template x-for="p in filteredPatients" :key="p.id">
+            <div @click="openDrawer(p)"
+              class="bg-surface p-4 rounded-app shadow-sm border border-gray-100 flex justify-between items-center cursor-pointer active:scale-95 transition hover:shadow-md">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-black text-base flex-shrink-0"
+                  x-text="initials(p.first_name, p.last_name)"></div>
+                <div>
+                  <h4 class="font-black text-dark text-sm" x-text="p.first_name+' '+(p.last_name||'')"></h4>
+                  <p class="text-[11px] font-bold text-gray-400 uppercase tracking-wide" x-text="p.uhid+' · '+p.mobile"></p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 flex-shrink-0">
+                <a :href="'tel:'+p.mobile" @click.stop
+                  class="w-9 h-9 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-500 hover:bg-green-50 hover:text-green-700 transition">
+                  <i class="fa-solid fa-phone text-xs"></i>
+                </a>
+                <a :href="waLink(p.mobile,'')" target="_blank" @click.stop
+                  class="w-9 h-9 rounded-xl bg-green-50 border border-green-100 text-green-600 flex items-center justify-center hover:bg-green-100 transition">
+                  <i class="fa-brands fa-whatsapp text-sm"></i>
+                </a>
+                <div class="text-right min-w-[58px]">
+                  <template x-if="p.billing_type==='Prepaid'">
+                    <div>
+                      <div class="text-sm font-black" :class="wColor(p.wallet_balance)" x-text="fmt(p.wallet_balance)"></div>
+                      <p class="text-[10px] text-gray-400 font-bold">Wallet</p>
+                    </div>
+                  </template>
+                  <template x-if="p.billing_type!=='Prepaid'">
+                    <div>
+                      <div class="text-sm font-black text-dark" x-text="fmt(p.current_dues||0)"></div>
+                      <p class="text-[10px] text-gray-400 font-bold" x-text="p.billing_type||'Postpaid'"></p>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </template>
+          <div x-show="filteredPatients.length===0 && !patientsLoading" class="text-center py-12 text-gray-400">
+            <i class="fa-solid fa-users text-4xl mb-3 opacity-20"></i>
+            <p class="font-bold">No patients found</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════
+                 VIEW: STAFF
+            ══════════════════════════════════════════════ -->
+      <div x-show="view==='staff'" class="space-y-4">
+        <div class="flex justify-between items-center px-1">
+          <h2 class="text-lg font-black">Staff</h2>
+          <div class="flex gap-2">
+            <!-- Toggle view -->
+            <div class="flex gap-1 bg-gray-100 p-1 rounded-xl">
+              <button @click="staffViewMode='hourly'" class="px-3 py-1.5 rounded-lg text-xs font-black transition"
+                :class="staffViewMode==='hourly' ? 'bg-white text-dark shadow-sm' : 'text-gray-500'">
+                <i class="fa-solid fa-clock mr-1"></i>Hourly
+              </button>
+              <button @click="staffViewMode='list'" class="px-3 py-1.5 rounded-lg text-xs font-black transition"
+                :class="staffViewMode==='list' ? 'bg-white text-dark shadow-sm' : 'text-gray-500'">
+                <i class="fa-solid fa-list mr-1"></i>List
+              </button>
+            </div>
+            <button @click="showAddStaff=true"
+              class="px-3 py-2 rounded-xl bg-dark text-white text-sm font-black hover:opacity-90 active:scale-95 transition">
+              <i class="fa-solid fa-plus"></i>
+            </button>
+          </div>
+        </div>
+      
+        <!-- Skeleton -->
+        <template x-if="staffLoading">
+          <div class="space-y-3">
+            <template x-for="i in 4">
+              <div class="bg-gray-100 rounded-app h-24 animate-pulse"></div>
+            </template>
+          </div>
+        </template>
+      
+        <!-- ── HOURLY VIEW ── -->
+        <div x-show="!staffLoading && staffViewMode==='hourly'" class="space-y-5">
+          <template x-for="row in staffSnapshot" :key="row.staff.id">
+            <div>
+              <!-- Staff name header -->
+              <div @click="openStaffDrawer(row.staff, row)" class="flex items-center gap-3 mb-2 cursor-pointer">
+                <div
+                  class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-black text-sm flex-shrink-0"
+                  x-text="initials(row.staff.first_name, row.staff.last_name)"></div>
+                <div class="flex-1 min-w-0">
+                  <p class="font-black text-dark text-sm leading-tight"
+                    x-text="row.staff.first_name+' '+(row.staff.last_name||'')"></p>
+                  <p class="text-[10px] text-gray-400 font-bold" x-text="row.staff.specialization||row.staff.role"></p>
+                </div>
+                <span class="text-[10px] font-black px-2.5 py-1.5 rounded-xl border flex-shrink-0"
+                  :class="row.freeAtHour ? 'bg-green-50 text-green-700 border-green-100' : 'bg-orange-50 text-orange-700 border-orange-100'"
+                  x-text="row.freeAtHour ? '✓ Free now' : '⚡ Busy'"></span>
+              </div>
+              <!-- Hourly scroll -->
+              <div class="flex overflow-x-auto no-scrollbar gap-2 pb-1 snap-x">
+                <!-- Empty slot -->
+                <template x-if="row.sessions.length===0">
+                  <div
+                    class="min-w-[160px] snap-start flex-shrink-0 border-2 border-dashed border-gray-200 rounded-2xl p-3 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-primary/50 transition"
+                    @click="openAddSessionForStaff(row.staff)">
+                    <i class="fa-solid fa-plus text-gray-300 text-lg"></i>
+                    <p class="text-[10px] text-gray-400 font-black">Assign session</p>
+                  </div>
+                </template>
+                <template x-for="s in row.sessions" :key="s.id">
+                  <div
+                    class="min-w-[160px] max-w-[160px] snap-start flex-shrink-0 bg-white border rounded-2xl p-3 cursor-pointer transition hover:shadow-md"
+                    :class="s.status==='Completed' ? 'border-green-100' : (s.status==='Cancelled' ? 'border-red-100 opacity-60' : 'border-gray-100')"
+                    @click="openDrawerFromSession(s)">
+                    <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1"
+                      x-text="fTime(s.start_time)"></p>
+                    <div class="flex items-center gap-1.5 mb-1">
+                      <div
+                        class="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-black text-[10px] flex-shrink-0"
+                        x-text="initials(s.patient?.first_name, s.patient?.last_name)"></div>
+                      <p class="font-black text-dark text-xs truncate"
+                        x-text="(s.patient?.first_name||'')+' '+(s.patient?.last_name||'')"></p>
+                    </div>
+                    <div class="flex items-center justify-between">
+                      <span class="text-[9px] font-black px-1.5 py-0.5 rounded-lg" :class="therapyBadgeClass(s)"
+                        x-text="sessionLabel(s)||'—'"></span>
+                      <span class="text-[9px] font-black px-1.5 py-0.5 rounded-lg" :class="sessionStatusClass(s)"
+                        x-text="sessionStatusText(s)"></span>
+                    </div>
+                  </div>
+                </template>
+                <!-- Add slot at end -->
+                <div x-show="row.sessions.length>0"
+                  class="min-w-[44px] snap-start flex-shrink-0 border-2 border-dashed border-gray-200 rounded-2xl flex items-center justify-center cursor-pointer hover:border-primary/50 transition"
+                  @click="openAddSessionForStaff(row.staff)">
+                  <i class="fa-solid fa-plus text-gray-300 text-sm"></i>
+                </div>
+              </div>
+            </div>
+          </template>
+          <div x-show="staffSnapshot.length===0" class="text-center py-12 text-gray-400">
+            <i class="fa-solid fa-user-doctor text-4xl mb-3 opacity-20"></i>
+            <p class="font-bold">No active staff</p>
+          </div>
+        </div>
+      
+        <!-- ── LIST VIEW ── -->
+        <div x-show="!staffLoading && staffViewMode==='list'" class="space-y-3">
+          <template x-for="row in staffSnapshot" :key="row.staff.id">
+            <div @click="openStaffDrawer(row.staff, row)"
+              class="bg-white p-4 rounded-app border border-gray-100 shadow-sm cursor-pointer hover:shadow-md transition active:scale-95">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                  <div
+                    class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-black text-base"
+                    x-text="initials(row.staff.first_name, row.staff.last_name)"></div>
+                  <div>
+                    <p class="font-black text-dark text-sm" x-text="row.staff.first_name+' '+(row.staff.last_name||'')"></p>
+                    <p class="text-[11px] text-gray-400 font-bold" x-text="row.staff.specialization||row.staff.role"></p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] font-black px-2.5 py-1.5 rounded-xl border"
+                    :class="row.freeAtHour ? 'bg-green-50 text-green-700 border-green-100' : 'bg-orange-50 text-orange-700 border-orange-100'"
+                    x-text="row.freeAtHour ? '✓ Free now' : '⚡ Busy now'"></span>
+                  <span class="text-[11px] text-gray-400 font-bold" x-text="row.sessions.length+' today'"></span>
+                </div>
+              </div>
+            </div>
+          </template>
+          <div x-show="staffSnapshot.length===0" class="text-center py-12 text-gray-400">
+            <i class="fa-solid fa-user-doctor text-4xl mb-3 opacity-20"></i>
+            <p class="font-bold">No active staff</p>
+          </div>
+        </div>
+      </div>
+      
+      <!-- ══════════════════════════════════════════════
+                 VIEW: PAYMENTS
+
+     
+      <!-- ══════════════════════════════════════════════
+           VIEW: PAYMENTS
+      ══════════════════════════════════════════════ -->
+      <div x-show="view==='payments'" class="space-y-4">
+        <div class="flex justify-between items-center px-1">
+          <h2 class="text-lg font-black">Payments</h2>
+          <button @click="openCollectPayment()"
+            class="px-4 py-2 rounded-xl bg-primary text-white text-sm font-black hover:opacity-90 active:scale-95 transition">
+            <i class="fa-solid fa-plus mr-1.5"></i>Collect
+          </button>
+        </div>
+
+        <!-- Date range -->
+        <div class="flex gap-2 flex-wrap">
+          <template x-for="r in [{id:'thisMonth',label:'This Month'},{id:'lastMonth',label:'Last Month'},{id:'custom',label:'Custom'}]" :key="r.id">
+            <button @click="payRange=r.id; r.id!=='custom' && loadPayments()"
+              class="px-3 py-1.5 rounded-xl font-black text-xs transition"
+              :class="payRange===r.id ? 'bg-dark text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
+              x-text="r.label"></button>
+          </template>
+        </div>
+        <div x-show="payRange==='custom'" class="flex gap-2">
+          <input type="date" x-model="payFrom" class="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm font-bold">
+          <input type="date" x-model="payTo" class="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm font-bold">
+          <button @click="loadPayments()" class="px-4 py-2 rounded-xl bg-primary text-white text-sm font-black">Go</button>
+        </div>
+
+        <!-- Clickable summary tiles -->
+        <div class="grid grid-cols-2 gap-3">
+          <button @click="payMethodFilter=null"
+            class="text-left p-4 rounded-app border transition"
+            :class="payMethodFilter===null ? 'bg-primary text-white border-primary' : 'bg-white border-gray-100 hover:shadow-sm'">
+            <p class="text-lg font-black" x-text="fmt(payTotals().total)"></p>
+            <p class="text-[10px] font-black uppercase tracking-widest opacity-70">Total Received</p>
+          </button>
+          <button @click="payMethodFilter='Cash'"
+            class="text-left p-4 rounded-app border transition"
+            :class="payMethodFilter==='Cash' ? 'bg-green-600 text-white border-green-600' : 'bg-white border-gray-100 hover:shadow-sm'">
+            <p class="text-lg font-black" x-text="fmt(payTotals().cash)"></p>
+            <p class="text-[10px] font-black uppercase tracking-widest opacity-70">Cash</p>
+          </button>
+          <button @click="payMethodFilter='UPI'"
+            class="text-left p-4 rounded-app border transition"
+            :class="payMethodFilter==='UPI' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white border-gray-100 hover:shadow-sm'">
+            <p class="text-lg font-black" x-text="fmt(payTotals().upi)"></p>
+            <p class="text-[10px] font-black uppercase tracking-widest opacity-70">UPI</p>
+          </button>
+          <button @click="payMethodFilter='Other'"
+            class="text-left p-4 rounded-app border transition"
+            :class="payMethodFilter==='Other' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white border-gray-100 hover:shadow-sm'">
+            <p class="text-lg font-black" x-text="fmt(payTotals().other)"></p>
+            <p class="text-[10px] font-black uppercase tracking-widest opacity-70">Other</p>
+          </button>
+        </div>
+
+        <div x-show="loadingPayments" class="text-center py-8 text-gray-400"><i class="fa-solid fa-spinner fa-spin text-xl"></i></div>
+
+        <!-- Flat payment list -->
+        <template x-if="!loadingPayments">
+          <div class="space-y-2">
+            <p class="text-xs font-black text-gray-400 uppercase tracking-widest px-1"
+              x-text="filteredPaymentsList().length + ' payments' + (payMethodFilter ? ' · '+payMethodFilter : '')"></p>
+            <template x-for="p in filteredPaymentsList()" :key="p.id">
+              <div class="bg-white rounded-app border border-gray-100 p-4 flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-black text-xs flex-shrink-0"
+                    x-text="initials(p.patient?.first_name, p.patient?.last_name)"></div>
+                  <div>
+                    <p class="font-black text-dark text-sm" x-text="(p.patient?.first_name||'')+' '+(p.patient?.last_name||'')"></p>
+                    <p class="text-[10px] text-gray-400 font-bold" x-text="fDate(p.date)+' · '+(p.purpose||'—')"></p>
+                  </div>
+                </div>
+                <div class="text-right flex-shrink-0">
+                  <p class="font-black text-green-600 text-sm" x-text="fmt(p.amount)"></p>
+                  <span class="text-[10px] font-black px-2 py-0.5 rounded-lg"
+                    :class="p.method==='Cash' ? 'bg-green-50 text-green-700' : (p.method==='UPI' ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700')"
+                    x-text="p.method||'Cash'"></span>
+                </div>
+              </div>
+            </template>
+            <div x-show="filteredPaymentsList().length===0"
+              class="text-center py-10 text-gray-400 bg-white rounded-app border border-gray-100">
+              <p class="font-bold">No payments in this period</p>
+            </div>
+          </div>
+        </template>
+
+        <!-- Dues section -->
+        <template x-if="!loadingPayments && (paymentSummary.dues||[]).length > 0">
+          <div class="space-y-2 mt-2">
+            <p class="text-xs font-black text-gray-400 uppercase tracking-widest px-1">⚠️ Low Wallet</p>
+            <template x-for="pt in (paymentSummary.dues||[])" :key="pt.id">
+              <div class="bg-red-50 border border-red-100 rounded-app p-4 flex justify-between items-center">
+                <div @click="openDrawer(pt)" class="cursor-pointer flex-1">
+                  <p class="font-black text-dark text-sm" x-text="(pt.first_name||'')+' '+(pt.last_name||'')"></p>
+                  <p class="text-xs font-bold" :class="wColor(pt.wallet_balance)" x-text="fmt(pt.wallet_balance)+' wallet'"></p>
+                </div>
+                <a :href="waLink(pt.mobile,'Hi, Little Seeds here. Wallet balance is low — please recharge to continue sessions.')"
+                  target="_blank"
+                  class="ml-3 px-3 py-2 rounded-xl bg-green-500 text-white text-xs font-black flex items-center gap-1 flex-shrink-0">
+                  <i class="fa-brands fa-whatsapp"></i> Remind
+                </a>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+
+    </main><!-- /main -->
+
+    <!-- ════════════════════════════════════════════════════
+         PATIENT DRAWER (right slide-in)
+    ════════════════════════════════════════════════════ -->
+    <div x-show="drawerOpen" x-transition.opacity class="fixed inset-0 z-50 bg-dark/50 backdrop-blur-sm" @click.self="closeDrawer()">
+      <div class="fixed inset-y-0 right-0 w-full sm:w-[480px] bg-white shadow-2xl flex flex-col drawer-slide"
+        :class="drawerOpen ? 'translate-x-0' : 'translate-x-full'" @click.stop>
+
+        <!-- Drawer header -->
+        <div x-show="drawerPatient" class="px-5 pt-5 pb-4 border-b border-gray-100 flex-shrink-0">
+          <div class="flex justify-between items-start mb-3">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-black text-lg"
+                x-text="drawerPatient ? initials(drawerPatient.first_name, drawerPatient.last_name) : ''"></div>
+              <div>
+                <p class="text-lg font-black" x-text="drawerPatient ? drawerPatient.first_name+' '+(drawerPatient.last_name||'') : ''"></p>
+                <p class="text-xs text-gray-400 font-bold" x-text="drawerPatient?.uhid || ''"></p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <a :href="'tel:'+(drawerPatient?.mobile||'')" x-show="drawerPatient?.mobile"
+                class="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center text-gray-600 hover:bg-green-100 hover:text-green-700 transition">
+                <i class="fa-solid fa-phone text-xs"></i>
+              </a>
+              <a :href="whatsappLink()" x-show="drawerPatient?.mobile" target="_blank"
+                class="w-9 h-9 rounded-xl bg-green-50 flex items-center justify-center text-green-600 hover:bg-green-100 transition">
+                <i class="fa-brands fa-whatsapp text-sm"></i>
+              </a>
+              <button @click="closeDrawer()"
+                class="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200 text-sm">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Wallet + dues chips -->
+          <div class="flex gap-2" x-show="drawerPatient">
+            <span class="text-xs font-black px-3 py-1.5 rounded-xl" :class="walletBadge()"
+              x-text="'Wallet: '+fmt(drawerPatient?.wallet_balance||0)"></span>
+            <span x-show="(drawerPatient?.current_dues||0)>0"
+              class="text-xs font-black px-3 py-1.5 rounded-xl bg-red-50 text-red-600"
+              x-text="'Dues: '+fmt(drawerPatient?.current_dues||0)"></span>
+          </div>
+
+          <!-- Drawer tabs -->
+          <div class="flex gap-1 mt-3">
+            <template x-for="t in ['overview','sessions','payments','notes']" :key="t">
+              <button class="flex-1 py-2 text-[11px] font-black rounded-xl capitalize transition"
+                :class="drawerTab===t ? 'bg-dark text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'"
+                @click="onDrawerTabChange(t)" x-text="t"></button>
+            </template>
+          </div>
+        </div>
+
+        <!-- Drawer content area -->
+        <div class="flex-1 overflow-y-auto p-5" x-show="drawerPatient">
+
+          <!-- OVERVIEW -->
+          <div x-show="drawerTab==='overview'" class="space-y-4">
+            <!-- This month stats -->
+            <div class="bg-gray-50 rounded-2xl p-4">
+              <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">This Month</p>
+              <div class="grid grid-cols-4 gap-2 text-center">
+                <div><p class="text-lg font-black" x-text="drawerStats.total"></p><p class="text-[10px] text-gray-400 font-bold">Total</p></div>
+                <div><p class="text-lg font-black text-green-600" x-text="drawerStats.present"></p><p class="text-[10px] text-gray-400 font-bold">Present</p></div>
+                <div><p class="text-lg font-black text-orange-500" x-text="drawerStats.absent"></p><p class="text-[10px] text-gray-400 font-bold">Absent</p></div>
+                <div><p class="text-lg font-black text-primary" x-text="fmt(drawerStats.totalPaid)"></p><p class="text-[10px] text-gray-400 font-bold">Paid</p></div>
+              </div>
+            </div>
+
+            <!-- Patient info / edit -->
+            <template x-if="!editMode">
+              <div class="bg-white border border-gray-100 rounded-2xl p-4">
+                <div class="flex justify-between items-center mb-3">
+                  <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Patient Info</p>
+                  <button @click="editMode=true" class="text-xs font-black text-primary"><i class="fa-solid fa-pen mr-1"></i>Edit</button>
+                </div>
+                <div class="space-y-2 text-sm">
+                  <div class="flex justify-between"><span class="text-gray-400 font-bold">Parent</span><span class="font-black" x-text="drawerPatient?.parent_name||'—'"></span></div>
+                  <div class="flex justify-between"><span class="text-gray-400 font-bold">Mobile</span><span class="font-black" x-text="drawerPatient?.mobile||'—'"></span></div>
+                  <div class="flex justify-between"><span class="text-gray-400 font-bold">Age</span><span class="font-black" x-text="patientAge()"></span></div>
+                  <div class="flex justify-between"><span class="text-gray-400 font-bold">Gender</span><span class="font-black" x-text="drawerPatient?.gender||'—'"></span></div>
+                  <div class="flex justify-between"><span class="text-gray-400 font-bold">Billing</span><span class="font-black" x-text="drawerPatient?.billing_type||'—'"></span></div>
+                  <div class="flex justify-between"><span class="text-gray-400 font-bold">Rate Code</span><span class="font-black" x-text="drawerPatient?.assigned_rate_code||'—'"></span></div>
+                </div>
+              </div>
+            </template>
+            <template x-if="editMode">
+              <div class="bg-white border border-gray-100 rounded-2xl p-4 space-y-3">
+                <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest">Edit Patient</p>
+                <div class="grid grid-cols-2 gap-3">
+                  <div><label class="form-label">First Name</label><input class="form-input" x-model="editPatch.first_name"></div>
+                  <div><label class="form-label">Last Name</label><input class="form-input" x-model="editPatch.last_name"></div>
+                </div>
+                <div><label class="form-label">Mobile</label><input class="form-input" type="tel" x-model="editPatch.mobile"></div>
+                <div><label class="form-label">Parent Name</label><input class="form-input" x-model="editPatch.parent_name"></div>
+                <div><label class="form-label">Billing Type</label>
+                  <div class="flex flex-wrap gap-2">
+                    <template x-for="bt in ['Prepaid','Postpaid','Package']" :key="bt">
+                      <button @click="editPatch.billing_type=bt"
+                        class="px-3 py-2 rounded-xl font-black text-xs border transition"
+                        :class="editPatch.billing_type===bt ? 'bg-dark text-white border-dark' : 'bg-white border-gray-200 text-gray-600'"
+                        x-text="bt"></button>
+                    </template>
+                  </div>
+                </div>
+                <div x-show="editError" class="text-red-500 text-sm font-bold" x-text="editError"></div>
+                <div class="flex gap-2">
+                  <button @click="savePatientEdits()" class="flex-1 py-3 rounded-2xl bg-primary text-white font-black text-sm">Save</button>
+                  <button @click="editMode=false" class="flex-1 py-3 rounded-2xl bg-gray-100 text-gray-600 font-black text-sm">Cancel</button>
+                </div>
+              </div>
+            </template>
+
+            <!-- WhatsApp template -->
+            <div class="bg-white border border-gray-100 rounded-2xl p-4">
+              <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-3">WhatsApp</p>
+              <select class="form-input mb-3" x-model="waTemplate">
+                <option value="general">General message</option>
+                <option value="payment">Payment reminder</option>
+                <option value="schedule">Schedule change</option>
+                <option value="report">Report due</option>
+              </select>
+              <a :href="whatsappLink()" target="_blank"
+                class="flex items-center justify-center gap-2 w-full py-3 bg-green-500 text-white rounded-2xl font-black text-sm active:bg-green-600 transition">
+                <i class="fa-brands fa-whatsapp text-base"></i> Send WhatsApp
+              </a>
+            </div>
+
+            <!-- Delete -->
+            <button @click="confirmDeletePatient()"
+              class="w-full py-3 text-red-500 border border-red-200 rounded-2xl text-sm font-black bg-red-50 active:bg-red-100 transition">
+              <i class="fa-solid fa-trash mr-2"></i>Delete Patient (DPDP)
+            </button>
+          </div>
+
+          <!-- SESSIONS TAB -->
+          <div x-show="drawerTab==='sessions'" class="space-y-3">
+            <div class="flex gap-2 flex-wrap">
+              <template x-for="r in [{id:'next7',label:'Next 7'},{id:'last30',label:'Last 30'},{id:'thisMonth',label:'This Month'}]" :key="r.id">
+                <button class="px-3 py-1.5 rounded-xl text-xs font-black border transition"
+                  :class="drawerSessionRange===r.id ? 'bg-dark text-white border-dark' : 'bg-gray-50 border-gray-200 text-gray-600'"
+                  @click="drawerSessionRange=r.id; loadDrawerSessions()" x-text="r.label"></button>
+              </template>
+            </div>
+            <div x-show="drawerSessions.length===0" class="text-center py-8 text-gray-400 font-bold">No sessions in this range</div>
+            <template x-for="s in drawerSessions" :key="s.id">
+              <div class="bg-white border rounded-2xl p-4"
+                :class="s.status==='Completed' ? 'border-green-100' : (s.status==='Cancelled' ? 'border-red-100 opacity-60' : 'border-gray-100')">
+                <div class="flex justify-between items-center">
+                  <div>
+                    <p class="font-black text-dark text-sm" x-text="fDate(s.session_date)"></p>
+                    <p class="text-[11px] text-gray-400 font-bold" x-text="fTime(s.start_time)+' · '+(s.therapist?.first_name||'')+(s.therapy_name?' · '+s.therapy_name:'')"></p>
+                  </div>
+                  <span class="text-[10px] font-black px-2.5 py-1.5 rounded-xl" :class="sessionStatusClass(s)" x-text="sessionStatusText(s)"></span>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- PAYMENTS TAB -->
+          <div x-show="drawerTab==='payments'" class="space-y-3">
+            <div class="flex gap-2 flex-wrap">
+              <template x-for="r in [{id:'thisMonth',label:'This Month'},{id:'lastMonth',label:'Last Month'},{id:'custom',label:'Custom'}]" :key="r.id">
+                <button class="px-3 py-1.5 rounded-xl text-xs font-black border transition"
+                  :class="drawerPaymentRange===r.id ? 'bg-dark text-white border-dark' : 'bg-gray-50 border-gray-200 text-gray-600'"
+                  @click="drawerPaymentRange=r.id; loadDrawerPayments()" x-text="r.label"></button>
+              </template>
+            </div>
+            <div x-show="drawerPayments.length===0" class="text-center py-8 text-gray-400 font-bold">No payments in this range</div>
+            <template x-for="pay in drawerPayments" :key="pay.id">
+              <div class="bg-white border border-gray-100 rounded-2xl p-4 flex justify-between items-center">
+                <div>
+                  <p class="font-black text-dark text-sm" x-text="fDate(pay.date)"></p>
+                  <p class="text-[11px] text-gray-400 font-bold" x-text="(pay.method||'Cash')+' · '+(pay.purpose||'')"></p>
+                </div>
+                <p class="font-black text-green-600" x-text="fmt(pay.amount)"></p>
+              </div>
+            </template>
+          </div>
+
+          <!-- NOTES TAB -->
+          <div x-show="drawerTab==='notes'" class="space-y-3">
+            <div x-show="drawerNotes.length===0" class="text-center py-8 text-gray-400 font-bold">No clinical notes yet</div>
+            <template x-for="n in drawerNotes" :key="n.id">
+              <div class="bg-white border border-gray-100 rounded-2xl p-4">
+                <div class="flex justify-between items-center mb-2">
+                  <p class="font-black text-dark text-sm" x-text="fDate(n.date)"></p>
+                  <span class="text-[10px] text-gray-400 font-bold" x-text="n.therapist?.first_name||''"></span>
+                </div>
+                <p class="text-sm text-gray-600 font-bold" x-text="n.subjective||n.plan||'—'"></p>
+              </div>
+            </template>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════
+         STAFF DRAWER
+    ════════════════════════════════════════════════════ -->
+    <div x-show="staffDrawerOpen" x-transition.opacity class="fixed inset-0 z-50 bg-dark/50 backdrop-blur-sm" @click.self="closeStaffDrawer()">
+      <div class="fixed inset-y-0 right-0 w-full sm:w-[480px] bg-white shadow-2xl" @click.stop>
+        <div class="px-5 pt-5 pb-4 border-b border-gray-100">
+          <div class="flex justify-between items-center">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-black text-lg"
+                x-text="staffDrawerData ? initials(staffDrawerData.first_name, staffDrawerData.last_name) : ''"></div>
+              <div>
+                <p class="text-xl font-black" x-text="staffDrawerData ? staffDrawerData.first_name+' '+(staffDrawerData.last_name||'') : ''"></p>
+                <p class="text-xs text-gray-400 font-bold" x-text="staffDrawerData?.role||''"></p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <a :href="'tel:'+(staffDrawerData?.mobile||'')" x-show="staffDrawerData?.mobile"
+                class="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center text-gray-600 hover:bg-green-100 hover:text-green-700 transition">
+                <i class="fa-solid fa-phone text-xs"></i>
+              </a>
+              <button @click="closeStaffDrawer()"
+                class="w-9 h-9 rounded-xl bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+          <div class="mt-3 flex items-center gap-3">
+            <span class="text-[11px] font-black px-3 py-1.5 rounded-xl border"
+              :class="currentStaffRow?.freeAtHour ? 'bg-green-50 text-green-700 border-green-200' : 'bg-orange-50 text-orange-700 border-orange-200'"
+              x-text="currentStaffRow?.freeAtHour ? '✓ Free now' : '⚡ Busy now'"></span>
+            <span class="text-[11px] text-gray-500 font-bold" x-text="(currentStaffRow?.sessions||[]).length+' sessions today'"></span>
+          </div>
+        </div>
+        <div class="p-5 overflow-y-auto" style="max-height:calc(100vh - 160px)">
+          <p class="text-sm font-black mb-3">Today's Schedule</p>
+          <template x-if="(currentStaffRow?.sessions||[]).length===0">
+            <div class="text-center py-12 text-gray-400 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+              <i class="fa-solid fa-mug-hot text-3xl mb-2 opacity-20"></i>
+              <p class="font-bold">No sessions today</p>
+            </div>
+          </template>
+          <div class="space-y-2.5">
+            <template x-for="s in (currentStaffRow?.sessions||[])" :key="s.id">
+              <div @click="closeStaffDrawer(); openDrawerFromSession(s)"
+                class="bg-white border rounded-2xl p-4 cursor-pointer transition hover:shadow-md"
+                :class="s.status==='Completed' ? 'border-green-100' : (s.status==='Cancelled' ? 'border-red-100 opacity-50' : 'border-gray-100')">
+                <div class="flex justify-between items-center">
+                  <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm"
+                      :class="s.status==='Completed' ? 'bg-green-100 text-green-700' : 'bg-primary/10 text-primary'"
+                      x-text="initials(s.patient?.first_name, s.patient?.last_name)"></div>
+                    <div>
+                      <p class="font-black text-sm" x-text="(s.patient?.first_name||'')+' '+(s.patient?.last_name||'')"></p>
+                      <p class="text-[11px] text-gray-400 font-bold" x-text="fTime(s.start_time)+(s.therapy_name?' · '+s.therapy_name:'')"></p>
+                    </div>
+                  </div>
+                  <span class="text-[10px] font-black px-2.5 py-1.5 rounded-xl" :class="sessionStatusClass(s)" x-text="sessionStatusText(s)"></span>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════
+         ADD SESSION MODAL
+    ════════════════════════════════════════════════════ -->
+    <div x-show="showAddSession" class="fixed inset-0 z-50 flex items-end" @click.self="showAddSession=false">
+      <div class="absolute inset-0 modal-bg"></div>
+      <div class="modal-box relative w-full bg-white p-5 z-10 max-w-lg mx-auto">
+        <div class="flex justify-between items-center mb-5">
+          <p class="font-black text-lg">New Session</p>
+          <button @click="showAddSession=false"><i class="fa-solid fa-xmark text-gray-400"></i></button>
+        </div>
+        <div class="space-y-4">
+          <!-- Patient search -->
+          <div>
+            <label class="form-label">Patient *</label>
+            <div x-show="sessionForm.patient_label" class="flex items-center gap-2 mb-2 px-3 py-2 bg-primary/5 border border-primary/20 rounded-xl">
+              <span class="font-black text-dark text-sm flex-1" x-text="sessionForm.patient_label"></span>
+              <button @click="sessionForm.patient_id=''; sessionForm.patient_label=''" class="text-gray-400"><i class="fa-solid fa-xmark text-xs"></i></button>
+            </div>
+            <div x-show="!sessionForm.patient_label">
+              <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-400 text-xs"></i>
+                <input class="form-input pl-8" x-model="patientSearch" @input="searchPatientsForSession()" placeholder="Search patient…">
+              </div>
+              <div x-show="patientResults.length > 0" class="mt-1 bg-white border border-gray-100 rounded-2xl shadow-lg overflow-hidden max-h-40 overflow-y-auto">
+                <template x-for="p in patientResults" :key="p.id">
+                  <div @click="selectPatientForSession(p)" class="px-4 py-3 hover:bg-gray-50 cursor-pointer border-b border-gray-50 last:border-0">
+                    <p class="font-black text-sm text-dark" x-text="p.first_name+' '+(p.last_name||'')"></p>
+                    <p class="text-[10px] text-gray-400 font-bold" x-text="p.uhid+' · '+p.mobile"></p>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <!-- Therapist -->
+          <div>
+            <label class="form-label">Therapist *</label>
+            <select class="form-input" x-model="sessionForm.therapist_id">
+              <option value="">— Select —</option>
+              <template x-for="s in staffList" :key="s.id">
+                <option :value="s.id" x-text="s.first_name+' '+(s.last_name||'')"></option>
+              </template>
+            </select>
+          </div>
+
+          <!-- Date + Time -->
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="form-label">Date *</label><input type="date" class="form-input" x-model="sessionForm.session_date"></div>
+            <div><label class="form-label">Time *</label><input type="time" class="form-input" x-model="sessionForm.start_time"></div>
+          </div>
+
+          <!-- Therapy + Amount -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="form-label">Therapy</label>
+              <select class="form-input" x-model="sessionForm.therapy_name" @change="onTherapyChange()">
+                <option value="">— Select —</option>
+                <template x-for="r in masterRates" :key="r.id">
+                  <option :value="r.therapy_name" x-text="r.therapy_name"></option>
+                </template>
+              </select>
+            </div>
+            <div><label class="form-label">Amount ₹</label><input type="number" class="form-input" x-model.number="sessionForm.amount"></div>
+          </div>
+
+          <!-- Recurrence -->
+          <!-- Recurrence -->
+          <div>
+            <label class="form-label">Recurrence</label>
+            <div class="flex gap-2 flex-wrap">
+              <button @click="setRecurrence('once')" class="px-3 py-2 rounded-xl font-black text-xs border transition"
+                :class="sessionForm.recurrence==='once' ? 'bg-dark text-white border-dark' : 'bg-white border-gray-200 text-gray-600'">
+                Once
+              </button>
+              <button @click="setRecurrence('daily')" class="px-3 py-2 rounded-xl font-black text-xs border transition"
+                :class="sessionForm.recurrence==='daily' ? 'bg-dark text-white border-dark' : 'bg-white border-gray-200 text-gray-600'">
+                Daily (Mon–Fri)
+              </button>
+              <button @click="setRecurrence('custom_days')" class="px-3 py-2 rounded-xl font-black text-xs border transition"
+                :class="sessionForm.recurrence==='custom_days' ? 'bg-dark text-white border-dark' : 'bg-white border-gray-200 text-gray-600'">
+                Custom days
+              </button>
+              <button @click="setRecurrence('monthly')" class="px-3 py-2 rounded-xl font-black text-xs border transition"
+                :class="sessionForm.recurrence==='monthly' ? 'bg-dark text-white border-dark' : 'bg-white border-gray-200 text-gray-600'">
+                Monthly
+              </button>
+            </div>
+          
+            <!-- Daily — shows Mon–Fri pre-ticked, no extra UI needed -->
+            <div x-show="sessionForm.recurrence==='daily'"
+              class="mt-2 px-3 py-2 bg-gray-50 rounded-xl text-xs font-bold text-gray-500">
+              <i class="fa-solid fa-info-circle mr-1 text-primary"></i>
+              Schedules Monday – Friday only until the end date below.
+            </div>
+          
+            <!-- Custom days picker -->
+            <div x-show="sessionForm.recurrence==='custom_days'" class="mt-2">
+              <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Select days</p>
+              <div class="flex gap-2">
+                <template x-for="day in [{d:1,l:'M'},{d:2,l:'T'},{d:3,l:'W'},{d:4,l:'Th'},{d:5,l:'F'},{d:6,l:'Sa'},{d:0,l:'Su'}]"
+                  :key="day.d">
+                  <button @click="toggleRecurrenceDay(day.d)"
+                    class="w-9 h-9 rounded-xl font-black text-xs border transition flex-shrink-0"
+                    :class="sessionForm.recurDays.includes(day.d) ? 'bg-primary text-white border-primary' : 'bg-white border-gray-200 text-gray-600 hover:border-gray-400'"
+                    x-text="day.l"></button>
+                </template>
+              </div>
+            </div>
+          
+            <!-- Monthly info -->
+            <div x-show="sessionForm.recurrence==='monthly'"
+              class="mt-2 px-3 py-2 bg-gray-50 rounded-xl text-xs font-bold text-gray-500">
+              <i class="fa-solid fa-info-circle mr-1 text-primary"></i>
+              Repeats on the same day of each month until the end date.
+            </div>
+          </div>
+          
+          <!-- End date — shown for all non-once -->
+          <div x-show="sessionForm.recurrence!=='once'">
+            <label class="form-label">Repeat Until *</label>
+            <input type="date" class="form-input" x-model="sessionForm.recur_end">
+          </div>
+        </div>
+        <div x-show="sessionFormError" class="text-red-500 text-sm font-bold mt-3" x-text="sessionFormError"></div>
+        <button @click="submitAddSession()" :disabled="sessionFormLoading"
+          class="w-full mt-5 py-4 rounded-2xl bg-primary text-white font-black hover:bg-green-600 active:scale-95 transition shadow-lg shadow-primary/20">
+          <i class="fa-solid fa-plus mr-2"></i><span x-text="sessionFormLoading ? 'Creating…' : 'Create Session'"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════
+         ADD PATIENT MODAL
+    ════════════════════════════════════════════════════ -->
+    <div x-show="showAddPatient" class="fixed inset-0 z-50 flex items-end" @click.self="showAddPatient=false">
+      <div class="absolute inset-0 modal-bg"></div>
+      <div class="modal-box relative w-full bg-white p-5 z-10 max-w-lg mx-auto">
+        <div class="flex justify-between items-center mb-5">
+          <p class="font-black text-lg"><i class="fa-solid fa-user-plus mr-2 text-primary"></i>Register Patient</p>
+          <div class="flex items-center gap-2">
+            <button @click="showAddPatient=false"
+              class="px-3 py-1.5 rounded-xl bg-gray-100 text-gray-500 text-xs font-black hover:bg-gray-200 transition">
+              Cancel
+            </button>
+            <button @click="showAddPatient=false"><i class="fa-solid fa-xmark text-gray-400"></i></button>
+          </div>
+        </div>
+        <div class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="form-label">First Name *</label><input class="form-input" x-model="addPatientForm.first_name" placeholder="Aarav"></div>
+            <div><label class="form-label">Last Name</label><input class="form-input" x-model="addPatientForm.last_name" placeholder="Sharma"></div>
+          </div>
+          <div><label class="form-label">Mobile *</label><input type="tel" class="form-input" x-model="addPatientForm.mobile" placeholder="9876543210"></div>
+          <div><label class="form-label">Parent / Guardian</label><input class="form-input" x-model="addPatientForm.parent_name"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="form-label">Date of Birth</label><input type="date" class="form-input" x-model="addPatientForm.date_of_birth"></div>
+            <div>
+              <label class="form-label">Gender</label>
+              <select class="form-input" x-model="addPatientForm.gender">
+                <option value="">—</option><option>Male</option><option>Female</option><option>Other</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="form-label">Billing Type *</label>
+            <div class="flex flex-wrap gap-2">
+              <template x-for="bt in ['Prepaid','Daily','Monthly','Postpaid']" :key="bt">
+                <button @click="addPatientForm.billing_type=bt"
+                  class="px-4 py-2.5 rounded-xl font-black text-sm border transition"
+                  :class="addPatientForm.billing_type===bt ? 'bg-dark text-white border-dark' : 'bg-white border-gray-200 text-gray-600 hover:border-gray-400'"
+                  x-text="bt"></button>
+              </template>
+            </div>
+          </div>
+          <div>
+            <label class="form-label">Therapy Types</label>
+            <div class="flex flex-wrap gap-2">
+              <template x-for="th in ['OT','PT','ST','BT','SI','Special Ed']" :key="th">
+                <button @click="toggleAddTherapy(th)"
+                  class="px-3 py-2 rounded-xl font-black text-xs border transition"
+                  :class="(addPatientForm.therapies||[]).includes(th) ? 'bg-primary text-white border-primary' : 'bg-white border-gray-200 text-gray-600'"
+                  x-text="th"></button>
+              </template>
+            </div>
+          </div>
+          <div>
+            <label class="form-label">Rate Code</label>
+            <select class="form-input" x-model="addPatientForm.assigned_rate_code">
+              <option value="">— None —</option>
+              <template x-for="r in masterRates" :key="r.id">
+                <option :value="r.rate_code" x-text="r.rate_code+' · '+r.therapy_name"></option>
+              </template>
+            </select>
+          </div>
+          <label class="flex items-center gap-3 bg-green-50 border border-green-100 rounded-2xl p-3 cursor-pointer">
+            <input type="checkbox" x-model="addPatientForm.sendWelcome" class="w-5 h-5 rounded">
+            <div>
+              <p class="text-sm font-black">Send WhatsApp welcome to parent</p>
+              <p class="text-[11px] text-gray-500 font-bold">Opens WA with pre-filled message</p>
+            </div>
+          </label>
+        </div>
+        <div x-show="addPatientError" class="text-red-500 text-sm font-bold mt-3" x-text="addPatientError"></div>
+        <div class="flex gap-3 mt-5">
+          <button @click="showAddPatient=false"
+            class="flex-1 py-4 rounded-2xl bg-gray-100 text-dark font-black hover:bg-gray-200 active:scale-95 transition">
+            Cancel
+          </button>
+          <button @click="submitAddPatient()" :disabled="addPatientLoading"
+            class="flex-[2] py-4 rounded-2xl bg-primary text-white font-black hover:bg-green-600 active:scale-95 transition shadow-lg shadow-primary/20">
+            <i class="fa-solid fa-user-plus mr-2"></i><span
+              x-text="addPatientLoading ? 'Registering…' : 'Register Patient'"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════
+         ADD STAFF MODAL
+    ════════════════════════════════════════════════════ -->
+    <div x-show="showAddStaff" class="fixed inset-0 z-50 flex items-end" @click.self="showAddStaff=false">
+      <div class="absolute inset-0 modal-bg"></div>
+      <div class="modal-box relative w-full bg-white p-5 z-10 max-w-lg mx-auto">
+        <div class="flex justify-between items-center mb-5">
+          <p class="font-black text-lg">Add Staff Member</p>
+          <button @click="showAddStaff=false"><i class="fa-solid fa-xmark text-gray-400"></i></button>
+        </div>
+        <div class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="form-label">First Name *</label><input class="form-input" x-model="addStaffForm.first_name"></div>
+            <div><label class="form-label">Last Name</label><input class="form-input" x-model="addStaffForm.last_name"></div>
+          </div>
+          <div><label class="form-label">Mobile *</label><input type="tel" class="form-input" x-model="addStaffForm.mobile"></div>
+          <div><label class="form-label">Email</label><input type="email" class="form-input" x-model="addStaffForm.email"></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="form-label">Role</label>
+              <select class="form-input" x-model="addStaffForm.role">
+                <option>Therapist</option><option>Reception</option><option>Director</option>
+              </select>
+            </div>
+            <div><label class="form-label">Specialization</label><input class="form-input" x-model="addStaffForm.specialization" placeholder="Physio, OT…"></div>
+          </div>
+        </div>
+        <div x-show="addStaffError" class="text-red-500 text-sm font-bold mt-3" x-text="addStaffError"></div>
+        <button @click="submitAddStaff()" :disabled="addStaffLoading"
+          class="w-full mt-5 py-4 rounded-2xl bg-dark text-white font-black hover:opacity-90 active:scale-95 transition">
+          <span x-text="addStaffLoading ? 'Adding…' : 'Add Staff Member'"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════
+         SESSION EDIT MODAL
+    ════════════════════════════════════════════════════ -->
+    <div x-show="editingSession" class="fixed inset-0 z-50 flex items-end" @click.self="editingSession=null">
+      <div class="absolute inset-0 modal-bg"></div>
+      <div class="modal-box relative w-full bg-white p-5 z-10 max-w-lg mx-auto">
+        <div class="flex justify-between items-center mb-5">
+          <p class="font-black text-lg">Edit Session</p>
+          <button @click="editingSession=null"><i class="fa-solid fa-xmark text-gray-400"></i></button>
+        </div>
+        <div class="space-y-3" x-show="editingSession">
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="form-label">Date</label><input type="date" class="form-input" x-model="sessionEditPatch.session_date"></div>
+            <div><label class="form-label">Time</label><input type="time" class="form-input" x-model="sessionEditPatch.start_time"></div>
+          </div>
+          <div>
+            <label class="form-label">Therapist</label>
+            <select class="form-input" x-model="sessionEditPatch.therapist_id">
+              <template x-for="s in staffList" :key="s.id">
+                <option :value="s.id" x-text="s.first_name+' '+s.last_name"></option>
+              </template>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="form-label">Therapy</label><input class="form-input" x-model="sessionEditPatch.therapy_name"></div>
+            <div><label class="form-label">Amount ₹</label><input type="number" class="form-input" x-model.number="sessionEditPatch.amount"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="form-label">Status</label>
+              <select class="form-input" x-model="sessionEditPatch.status">
+                <option>Scheduled</option><option>Completed</option><option>Cancelled</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Attendance</label>
+              <select class="form-input" x-model="sessionEditPatch.attendance_status">
+                <option value="">—</option><option>Present</option><option>Absent</option>
+              </select>
+            </div>
+          </div>
+          <div><label class="form-label">Notes</label><textarea class="form-input" rows="2" x-model="sessionEditPatch.notes"></textarea></div>
+        </div>
+        <div x-show="sessionEditError" class="text-red-500 text-sm font-bold mt-2" x-text="sessionEditError"></div>
+        <div class="flex gap-3 mt-5">
+          <button @click="saveSessionEdit()" class="flex-1 py-3 rounded-2xl bg-primary text-white font-black">Save</button>
+          <button @click="editingSession=null" class="flex-1 py-3 rounded-2xl bg-gray-100 text-dark font-black">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════════════
+             FAB — Quick Actions
+        ════════════════════════════════ -->
+    <div class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40">
+      <!-- Expanded actions -->
+      <div x-show="fabOpen" x-transition.opacity class="flex gap-3 mb-3 justify-center" @click.stop>
+        <button @click="openAddSession(); fabOpen=false" class="flex flex-col items-center gap-1">
+          <div
+            class="w-12 h-12 rounded-2xl bg-dark text-white flex items-center justify-center shadow-lg hover:scale-105 transition">
+            <i class="fa-solid fa-calendar-plus"></i>
+          </div>
+          <span class="text-[10px] font-black text-dark bg-white px-2 py-0.5 rounded-lg shadow-sm">Session</span>
+        </button>
+        <button @click="openAddPatient(); fabOpen=false" class="flex flex-col items-center gap-1">
+          <div
+            class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg hover:scale-105 transition">
+            <i class="fa-solid fa-user-plus"></i>
+          </div>
+          <span class="text-[10px] font-black text-dark bg-white px-2 py-0.5 rounded-lg shadow-sm">Patient</span>
+        </button>
+        <button @click="openCollectPayment(); fabOpen=false" class="flex flex-col items-center gap-1">
+          <div
+            class="w-12 h-12 rounded-2xl bg-primary text-white flex items-center justify-center shadow-lg hover:scale-105 transition">
+            <i class="fa-solid fa-indian-rupee-sign"></i>
+          </div>
+          <span class="text-[10px] font-black text-dark bg-white px-2 py-0.5 rounded-lg shadow-sm">Payment</span>
+        </button>
+        <button @click="showAddStaff=true; fabOpen=false" class="flex flex-col items-center gap-1">
+          <div
+            class="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-lg hover:scale-105 transition">
+            <i class="fa-solid fa-user-doctor"></i>
+          </div>
+          <span class="text-[10px] font-black text-dark bg-white px-2 py-0.5 rounded-lg shadow-sm">Staff</span>
+        </button>
+      </div>
+      <!-- FAB backdrop -->
+      <div x-show="fabOpen" class="fixed inset-0 -z-10" @click="fabOpen=false"></div>
+      <!-- Main FAB button -->
+      <div class="flex justify-center">
+        <button @click="fabOpen=!fabOpen"
+          class="w-14 h-14 rounded-2xl bg-dark text-white shadow-2xl flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+          :class="fabOpen ? 'rotate-45' : ''">
+          <i class="fa-solid fa-plus text-xl transition-transform" :class="fabOpen ? 'rotate-45':''"></i>
+        </button>
+      </div>
+    </div>
+    
+    <!-- ════════════════════════════════
+             COLLECT PAYMENT MODAL
+        ════════════════════════════════ -->
+    <div x-show="showCollectPayment" class="fixed inset-0 z-50 flex items-end" @click.self="showCollectPayment=false">
+      <div class="absolute inset-0 modal-bg"></div>
+      <div class="modal-box relative w-full bg-white p-5 z-10 max-w-lg mx-auto">
+        <div class="flex justify-between items-center mb-5">
+          <p class="font-black text-lg"><i class="fa-solid fa-indian-rupee-sign mr-2 text-primary"></i>Collect Payment</p>
+          <button @click="showCollectPayment=false"><i class="fa-solid fa-xmark text-gray-400"></i></button>
+        </div>
+        <div class="space-y-4">
+          <!-- Patient search -->
+          <div>
+            <label class="form-label">Patient *</label>
+            <div x-show="collectForm.patient"
+              class="flex items-center gap-2 px-3 py-2 bg-primary/5 border border-primary/20 rounded-xl">
+              <span class="font-black text-dark text-sm flex-1"
+                x-text="collectForm.patient ? collectForm.patient.first_name+' '+(collectForm.patient.last_name||'') : ''"></span>
+              <p class="text-[10px] text-gray-400 font-bold"
+                x-text="collectForm.patient ? 'Wallet: '+fmt(collectForm.patient.wallet_balance||0) : ''"></p>
+              <button @click="collectForm.patient=null; collectPaySearch=''" class="text-gray-400 ml-2"><i
+                  class="fa-solid fa-xmark text-xs"></i></button>
+            </div>
+            <div x-show="!collectForm.patient">
+              <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-400 text-xs"></i>
+                <input class="form-input pl-8" x-model="collectPaySearch" @input="searchForCollect()"
+                  placeholder="Search patient…">
+              </div>
+              <div x-show="collectPayResults.length>0"
+                class="mt-1 bg-white border border-gray-100 rounded-2xl shadow-lg overflow-hidden max-h-40 overflow-y-auto">
+                <template x-for="p in collectPayResults" :key="p.id">
+                  <div @click="selectCollectPatient(p)"
+                    class="px-4 py-3 hover:bg-gray-50 cursor-pointer border-b border-gray-50 last:border-0">
+                    <p class="font-black text-sm text-dark" x-text="p.first_name+' '+(p.last_name||'')"></p>
+                    <p class="text-[10px] text-gray-400 font-bold" x-text="p.uhid+' · Wallet: '+fmt(p.wallet_balance||0)">
+                    </p>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+          <!-- Amount -->
+          <div>
+            <label class="form-label">Amount ₹ *</label>
+            <input type="number" class="form-input text-lg font-black" x-model.number="collectForm.amount" placeholder="0">
+          </div>
+          <!-- Method -->
+          <div>
+            <label class="form-label">Method</label>
+            <div class="flex gap-2">
+              <template x-for="m in ['Cash','UPI','Card','Other']" :key="m">
+                <button @click="collectForm.method=m" class="flex-1 py-2.5 rounded-xl font-black text-xs border transition"
+                  :class="collectForm.method===m ? 'bg-dark text-white border-dark' : 'bg-white border-gray-200 text-gray-600'"
+                  x-text="m"></button>
+              </template>
+            </div>
+          </div>
+          <!-- Purpose -->
+          <div>
+            <label class="form-label">Purpose</label>
+            <div class="flex gap-2 flex-wrap">
+              <template x-for="pu in ['Wallet Top-up','Session Fee','Advance','Other']" :key="pu">
+                <button @click="collectForm.purpose=pu" class="px-3 py-2 rounded-xl font-black text-xs border transition"
+                  :class="collectForm.purpose===pu ? 'bg-dark text-white border-dark' : 'bg-white border-gray-200 text-gray-600'"
+                  x-text="pu"></button>
+              </template>
+            </div>
+          </div>
+        </div>
+        <div x-show="collectError" class="text-red-500 text-sm font-bold mt-3" x-text="collectError"></div>
+        <div x-show="collectSuccess" class="text-green-600 text-sm font-bold mt-3 bg-green-50 rounded-xl px-4 py-2"
+          x-text="collectSuccess"></div>
+        <button @click="submitCollectPayment()" :disabled="collectLoading"
+          class="w-full mt-5 py-4 rounded-2xl bg-primary text-white font-black hover:bg-green-600 active:scale-95 transition shadow-lg shadow-primary/20">
+          <i class="fa-solid fa-check mr-2"></i><span x-text="collectLoading ? 'Processing…' : 'Record Payment'"></span>
+        </button>
+      </div>
+    </div>
+    
+    </div><!-- /x-show="!loading" -->
+
+  <!-- ── Scripts: load order matters ── -->
+  <script src="js/cache.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/api-patients.js"></script>
+  <script src="js/api-sessions.js"></script>
+  <script src="js/api-payments.js"></script>
+  <script src="js/api-stats.js"></script>
+  <script src="js/drawer.js"></script>
+  <script src="js/director.js"></script>
+
+</body>
+</html>

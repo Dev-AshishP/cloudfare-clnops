@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Little Seeds — Login</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'DM Sans', sans-serif; background: #f0fdfa; }
+    [x-cloak] { display: none !important; }
+    input { font-size: 16px !important; } /* prevent iOS zoom */
+    .form-input {
+      width: 100%; border: 1.5px solid #e5e7eb; border-radius: 10px;
+      padding: .65rem .9rem; outline: none; transition: border .15s;
+      background: #fff;
+    }
+    .form-input:focus { border-color: #0d9488; }
+    .btn-primary {
+      background: #0d9488; color: #fff; border-radius: 10px;
+      font-weight: 600; padding: .72rem 1.2rem; transition: background .15s;
+      width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-primary:active { background: #0f766e; }
+    .btn-primary:disabled { opacity: .6; pointer-events: none; }
+    .card { background: #fff; border-radius: 18px; box-shadow: 0 2px 16px rgba(0,0,0,.07); }
+  </style>
+</head>
+<body x-data="loginApp()" x-init="init()" x-cloak class="min-h-screen flex flex-col">
+
+  <!-- ── Brand header ── -->
+  <div class="bg-teal-700 safe-top" style="padding-top: env(safe-area-inset-top, 20px); padding-bottom: 52px;">
+    <div class="flex flex-col items-center pt-10 pb-2 px-6 text-center">
+      <!-- Leaf icon -->
+      <div class="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mb-4">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-9 h-9 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3C7 3 3 7 3 12c0 3.87 2.19 7.23 5.4 8.93C9.07 21.6 10 20.5 10 19.3V13H8l4-4 4 4h-2v6.3c0 1.2.93 2.3 1.6 1.63C18.81 19.23 21 15.87 21 12c0-5-4-9-9-9z"/>
+        </svg>
+      </div>
+      <h1 class="text-white text-2xl font-700" style="font-weight:700;">Little Seeds</h1>
+      <p class="text-teal-200 text-sm mt-1">Paediatric Therapy Clinic</p>
+    </div>
+  </div>
+
+  <!-- ── Login card ── -->
+  <div class="flex-1 px-5 -mt-10">
+    <div class="card px-6 py-7 max-w-sm mx-auto">
+      <h2 class="text-gray-800 font-600 text-lg mb-1" style="font-weight:600;">Welcome back</h2>
+      <p class="text-gray-500 text-sm mb-6">Sign in to continue</p>
+
+      <!-- Error -->
+      <div x-show="error" class="bg-red-50 border border-red-200 text-red-600 text-sm rounded-xl px-4 py-3 mb-4" x-text="error"></div>
+
+      <!-- Email -->
+      <div class="mb-4">
+        <label class="block text-xs font-600 text-gray-600 mb-1.5" style="font-weight:600;">Email</label>
+        <input
+          x-model="email"
+          type="email"
+          inputmode="email"
+          autocomplete="email"
+          placeholder="you@example.com"
+          class="form-input"
+          @keydown.enter="$refs.passInput.focus()"
+        >
+      </div>
+
+      <!-- Password -->
+      <div class="mb-6">
+        <label class="block text-xs font-600 text-gray-600 mb-1.5" style="font-weight:600;">Password</label>
+        <div class="relative">
+          <input
+            x-ref="passInput"
+            x-model="password"
+            :type="showPass ? 'text' : 'password'"
+            autocomplete="current-password"
+            placeholder="••••••••"
+            class="form-input pr-11"
+            @keydown.enter="submit()"
+          >
+          <button
+            type="button"
+            @click="showPass = !showPass"
+            class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+          >
+            <svg x-show="!showPass" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.477 0 8.268 2.943 9.542 7-1.274 4.057-5.065 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+            </svg>
+            <svg x-show="showPass" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.477 0-8.268-2.943-9.542-7a9.956 9.956 0 012.293-3.95M9.88 9.88A3 3 0 0114.12 14.12M3 3l18 18"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Submit -->
+      <button class="btn-primary" @click="submit()" :disabled="loading">
+        <template x-if="loading">
+          <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="white" stroke-width="4"/>
+            <path class="opacity-75" fill="white" d="M4 12a8 8 0 018-8V0C5.37 0 0 5.37 0 12h4z"/>
+          </svg>
+        </template>
+        <span x-text="loading ? 'Signing in…' : 'Sign In'"></span>
+      </button>
+    </div>
+
+    <!-- Version / footer -->
+    <p class="text-center text-xs text-gray-400 mt-6 pb-8">Little Seeds v1.0</p>
+  </div>
+
+  <!-- ── Scripts (cache → supabase → auth) ── -->
+  <script src="js/cache.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/auth.js"></script>
+
+  <script>
+    function loginApp() {
+      return {
+        email:    '',
+        password: '',
+        showPass: false,
+        loading:  false,
+        error:    '',
+
+        async init() {
+          // If already logged in, redirect to correct page
+          try {
+            const client = await waitForClient();
+            if (!client) return;
+            const { data: { user } } = await client.auth.getUser();
+            if (user) await this.redirectByRole();
+          } catch { /* not logged in, stay here */ }
+        },
+
+        async submit() {
+          this.error   = '';
+          this.loading = true;
+          try {
+            if (!this.email || !this.password) throw new Error('Please enter email and password');
+            const client = await waitForClient();
+            if (!client) throw new Error('App not ready — check connection');
+
+            const { error } = await client.auth.signInWithPassword({
+              email:    this.email.trim(),
+              password: this.password,
+            });
+            if (error) throw error;
+
+            await this.redirectByRole();
+          } catch (err) {
+            this.error   = err.message || 'Sign in failed';
+            this.loading = false;
+          }
+        },
+
+        async redirectByRole() {
+          const profile = await getStaffProfile();
+          if (!profile) throw new Error('No staff profile found. Contact your administrator.');
+          const dest = ROLE_HOME[profile.role] || 'director.html';
+          window.location.href = dest;
+        },
+      };
+    }
+  </script>
+</body>
+</html>

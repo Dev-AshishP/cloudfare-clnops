@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Little Seeds — Director</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'DM Sans', sans-serif; background: #f8faf9; }
+    .tab-bar { padding-bottom: env(safe-area-inset-bottom); }
+    .safe-top { padding-top: env(safe-area-inset-top, 12px); }
+    .drawer-panel { transition: transform .28s cubic-bezier(.4,0,.2,1); }
+    .drawer-panel.open { transform: translateX(0); }
+    .drawer-panel.closed { transform: translateX(100%); }
+    [x-cloak] { display: none !important; }
+    input, select, textarea { font-size: 16px !important; } /* prevent iOS zoom */
+    .card { background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
+    .stat-tile { background: #fff; border-radius: 14px; border: 1.5px solid #e5e7eb; cursor: pointer; transition: all .15s; }
+    .stat-tile.active { border-color: #0d9488; background: #f0fdfa; }
+    .stat-tile:active { transform: scale(.97); }
+    .btn-primary { background: #0d9488; color: #fff; border-radius: 10px; font-weight: 600; padding: .65rem 1.2rem; transition: background .15s; }
+    .btn-primary:active { background: #0f766e; }
+    .btn-ghost { background: transparent; border: 1.5px solid #d1d5db; border-radius: 10px; font-weight: 500; padding: .6rem 1rem; transition: all .15s; }
+    .btn-ghost.active { border-color: #0d9488; color: #0d9488; background: #f0fdfa; }
+    .session-card { background: #fff; border-radius: 14px; border-left: 4px solid #e5e7eb; margin-bottom: 10px; padding: 13px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+    .session-card.Completed { border-left-color: #10b981; }
+    .session-card.Cancelled { border-left-color: #ef4444; opacity: .7; }
+    .session-card.Scheduled { border-left-color: #3b82f6; }
+    .modal-bg { background: rgba(15,23,42,.45); backdrop-filter: blur(2px); }
+    .modal-box { border-radius: 20px 20px 0 0; max-height: 92vh; overflow-y: auto; }
+    .bottom-nav-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: .5rem .25rem; flex: 1; font-size: .68rem; font-weight: 500; color: #6b7280; transition: color .15s; }
+    .bottom-nav-item.active { color: #0d9488; }
+    .bottom-nav-item svg { width: 22px; height: 22px; }
+    .patient-row { background: #fff; border-radius: 12px; margin-bottom: 8px; padding: 13px; box-shadow: 0 1px 2px rgba(0,0,0,.05); cursor: pointer; transition: transform .1s; }
+    .patient-row:active { transform: scale(.99); }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; background: #ccfbf1; color: #0f766e; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; flex-shrink: 0; }
+    .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 9999; padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: .88rem; box-shadow: 0 4px 16px rgba(0,0,0,.18); white-space: nowrap; }
+    .toast.success { background: #0d9488; color: #fff; }
+    .toast.error   { background: #ef4444; color: #fff; }
+    .report-tile { border-radius: 12px; padding: 12px; text-align: center; cursor: pointer; border: 1.5px solid transparent; transition: all .15s; }
+    .report-tile:active { transform: scale(.97); }
+    input[type="date"] { color-scheme: light; }
+    .form-label { font-size: .8rem; font-weight: 600; color: #374151; margin-bottom: 4px; display: block; }
+    .form-input { width: 100%; border: 1.5px solid #e5e7eb; border-radius: 10px; padding: .6rem .85rem; outline: none; transition: border .15s; background: #fff; }
+    .form-input:focus { border-color: #0d9488; }
+    .tag-btn { padding: .35rem .8rem; border-radius: 8px; border: 1.5px solid #e5e7eb; font-size: .8rem; font-weight: 600; cursor: pointer; transition: all .15s; }
+    .tag-btn.sel { background: #0d9488; color: #fff; border-color: #0d9488; }
+  </style>
+</head>
+<body x-data="directorApp()" x-init="init()" x-cloak>
+
+  <!-- ░░ LOADING SCREEN ░░ -->
+  <div x-show="loading" class="fixed inset-0 bg-teal-700 flex flex-col items-center justify-center z-50">
+    <div class="text-white text-2xl font-bold mb-2">Little Seeds</div>
+    <div class="text-teal-200 text-sm mb-8">Director Dashboard</div>
+    <div class="w-8 h-8 border-4 border-white/30 border-t-white rounded-full animate-spin"></div>
+  </div>
+
+  <!-- ░░ TOAST ░░ -->
+  <div x-show="toast" x-transition class="toast" :class="toast?.type || 'success'" x-text="toast?.msg"></div>
+
+  <!-- ░░ MAIN LAYOUT ░░ -->
+  <div x-show="!loading" class="flex flex-col h-screen max-w-lg mx-auto relative">
+
+    <!-- TOP HEADER -->
+    <div class="safe-top bg-teal-700 text-white px-4 pt-3 pb-3 flex items-center justify-between flex-shrink-0">
+      <div>
+        <div class="font-bold text-lg leading-tight" x-text="clinicName"></div>
+        <div class="text-teal-200 text-xs" x-text="'👋 ' + (profile?.first_name || 'Director')"></div>
+      </div>
+      <button @click="logout()" class="text-teal-200 text-sm font-medium px-3 py-1.5 rounded-lg border border-teal-500">Logout</button>
+    </div>
+
+    <!-- SCROLLABLE CONTENT -->
+    <div class="flex-1 overflow-y-auto pb-24">
+
+      <!-- ══════════════════════════════════════════════════════════════
+           TAB: SESSIONS
+      ══════════════════════════════════════════════════════════════ -->
+      <div x-show="activeTab === 'sessions'" class="p-4">
+
+        <!-- Date controls -->
+        <div class="flex gap-2 mb-4">
+          <button @click="setToday()" class="btn-ghost flex-shrink-0" :class="{ active: sessionDate === todayISO() }">Today</button>
+          <input type="date" x-model="sessionDate" @change="loadSessions()" class="form-input flex-1">
+          <button @click="openAddSession()" class="btn-primary flex-shrink-0 flex items-center gap-1">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+            Add
+          </button>
+        </div>
+
+        <!-- Loading -->
+        <div x-show="sessionsLoading" class="text-center py-10 text-gray-400">Loading sessions…</div>
+
+        <!-- Empty -->
+        <div x-show="!sessionsLoading && sessions.length === 0" class="card p-8 text-center">
+          <div class="text-4xl mb-2">📅</div>
+          <div class="text-gray-500">No sessions for this date</div>
+        </div>
+
+        <!-- Session cards -->
+        <template x-for="s in sessions" :key="s.id">
+          <div class="session-card" :class="s.status">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex-1 min-w-0">
+                <!-- Time + therapy -->
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="text-xs font-semibold text-gray-400" x-text="fTime(s.start_time)"></span>
+                  <span x-show="s.therapy_name" class="text-xs bg-teal-50 text-teal-700 px-2 py-0.5 rounded-full font-medium" x-text="s.therapy_name"></span>
+                </div>
+                <!-- Patient -->
+                <div class="font-semibold text-gray-900 truncate cursor-pointer hover:text-teal-700"
+                     x-text="(s.patient?.first_name || '') + ' ' + (s.patient?.last_name || '')"
+                     @click="openDrawerFromSession(s)"></div>
+                <!-- Therapist -->
+                <div class="text-xs text-gray-400 mt-0.5"
+                     x-text="(s.therapist?.first_name || '') + ' ' + (s.therapist?.last_name || '')"></div>
+              </div>
+              <!-- Status + actions -->
+              <div class="flex flex-col items-end gap-1.5 flex-shrink-0">
+                <span class="text-xs px-2 py-0.5 rounded-full font-semibold" :class="badge(s.attendance_status || s.status)"
+                      x-text="s.attendance_status || s.status"></span>
+                <div x-show="s.status === 'Scheduled'" class="flex gap-1.5 mt-1">
+                  <button @click="markPresent(s)" class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-semibold active:scale-95">✅</button>
+                  <button @click="markAbsent(s)" class="text-xs bg-red-50 text-red-600 border border-red-200 rounded-lg px-2.5 py-1.5 font-semibold active:scale-95">❌</button>
+                  <button @click="openSessionEdit(s)" class="text-xs bg-gray-50 text-gray-600 border border-gray-200 rounded-lg px-2.5 py-1.5 font-semibold active:scale-95">✏️</button>
+                </div>
+                <div x-show="s.status !== 'Scheduled'">
+                  <button @click="openSessionEdit(s)" class="text-xs bg-gray-50 text-gray-500 border border-gray-200 rounded-lg px-2.5 py-1.5 font-semibold active:scale-95">✏️ Edit</button>
+                </div>
+              </div>
+            </div>
+            <!-- Amount -->
+            <div x-show="s.amount" class="mt-1.5 text-xs text-gray-500" x-text="fmt(s.amount)"></div>
+          </div>
+        </template>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════════════
+           TAB: REPORTS
+      ══════════════════════════════════════════════════════════════ -->
+      <div x-show="activeTab === 'reports'" class="p-4">
+
+        <!-- Financial top bar -->
+        <div class="card p-4 mb-4 flex gap-3">
+          <div class="flex-1 text-center">
+            <div class="text-xs text-gray-500 mb-0.5">💰 Received</div>
+            <div class="font-bold text-teal-700 text-lg" x-text="fmt(financialSummary.totalReceived)"></div>
+          </div>
+          <div class="w-px bg-gray-100"></div>
+          <div class="flex-1 text-center">
+            <div class="text-xs text-gray-500 mb-0.5">⚠️ Dues</div>
+            <div class="font-bold text-red-500 text-lg" x-text="fmt(financialSummary.totalDues)"></div>
+          </div>
+        </div>
+
+        <!-- Date range -->
+        <div class="flex gap-2 mb-4">
+          <button class="tag-btn" :class="{ sel: reportRange==='thisMonth' }" @click="setReportRange('thisMonth')">This Month</button>
+          <button class="tag-btn" :class="{ sel: reportRange==='lastMonth' }" @click="setReportRange('lastMonth')">Last Month</button>
+          <button class="tag-btn" :class="{ sel: reportRange==='custom' }" @click="setReportRange('custom')">Custom</button>
+        </div>
+        <div x-show="reportRange==='custom'" class="flex gap-2 mb-4">
+          <input type="date" x-model="reportFrom" @change="loadReports()" class="form-input flex-1">
+          <input type="date" x-model="reportTo"   @change="loadReports()" class="form-input flex-1">
+        </div>
+
+        <!-- Sub tabs -->
+        <div class="flex bg-gray-100 rounded-xl p-1 mb-4">
+          <button class="flex-1 py-2 rounded-lg text-sm font-semibold transition-all"
+                  :class="reportSubTab==='sessions' ? 'bg-white shadow text-teal-700' : 'text-gray-500'"
+                  @click="onReportTabChange('sessions')">Sessions</button>
+          <button class="flex-1 py-2 rounded-lg text-sm font-semibold transition-all"
+                  :class="reportSubTab==='payments' ? 'bg-white shadow text-teal-700' : 'text-gray-500'"
+                  @click="onReportTabChange('payments')">Payments</button>
+        </div>
+
+        <div x-show="reportLoading" class="text-center py-8 text-gray-400">Loading report…</div>
+
+        <!-- SESSION REPORT -->
+        <div x-show="!reportLoading && reportSubTab==='sessions'">
+          <!-- Summary tiles -->
+          <div class="grid grid-cols-4 gap-2 mb-4">
+            <div class="report-tile bg-blue-50" :class="{ 'border-blue-400': sessionReportFilter===null }" @click="setSessionReportFilter(null)">
+              <div class="text-xl font-bold text-blue-700" x-text="sessionReport.summary.total"></div>
+              <div class="text-xs text-blue-500 font-medium">Planned</div>
+            </div>
+            <div class="report-tile bg-emerald-50" :class="{ 'border-emerald-400': sessionReportFilter==='present' }" @click="setSessionReportFilter('present')">
+              <div class="text-xl font-bold text-emerald-700" x-text="sessionReport.summary.present"></div>
+              <div class="text-xs text-emerald-500 font-medium">Present</div>
+            </div>
+            <div class="report-tile bg-amber-50" :class="{ 'border-amber-400': sessionReportFilter==='absent' }" @click="setSessionReportFilter('absent')">
+              <div class="text-xl font-bold text-amber-600" x-text="sessionReport.summary.absent"></div>
+              <div class="text-xs text-amber-500 font-medium">Absent</div>
+            </div>
+            <div class="report-tile bg-red-50" :class="{ 'border-red-400': sessionReportFilter==='cancelled' }" @click="setSessionReportFilter('cancelled')">
+              <div class="text-xl font-bold text-red-600" x-text="sessionReport.summary.cancelled"></div>
+              <div class="text-xs text-red-400 font-medium">Cancel</div>
+            </div>
+          </div>
+
+          <!-- Patient breakdown table -->
+          <div class="card overflow-hidden">
+            <div class="grid grid-cols-5 text-xs font-semibold text-gray-400 px-3 py-2 border-b border-gray-100 bg-gray-50">
+              <div class="col-span-2">Patient</div>
+              <div class="text-center">Total</div>
+              <div class="text-center text-emerald-600">✅</div>
+              <div class="text-center text-red-400">❌</div>
+            </div>
+            <div x-show="filteredSessionReportRows().length === 0" class="text-center py-6 text-gray-400 text-sm">No data for this range</div>
+            <template x-for="row in filteredSessionReportRows()" :key="row.patient?.id">
+              <div class="grid grid-cols-5 px-3 py-2.5 border-b border-gray-50 last:border-0 hover:bg-gray-50">
+                <div class="col-span-2 font-medium text-sm truncate" x-text="(row.patient?.first_name || '') + ' ' + (row.patient?.last_name || '')"></div>
+                <div class="text-center text-sm" x-text="row.total"></div>
+                <div class="text-center text-sm text-emerald-600 font-semibold" x-text="row.present"></div>
+                <div class="text-center text-sm text-red-400 font-semibold" x-text="row.absent"></div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- PAYMENT REPORT -->
+        <div x-show="!reportLoading && reportSubTab==='payments'">
+          <!-- Summary tiles -->
+          <div class="grid grid-cols-4 gap-2 mb-4">
+            <div class="report-tile bg-teal-50" :class="{ 'border-teal-400': paymentMethodFilter===null }" @click="setPaymentMethodFilter(null)">
+              <div class="text-base font-bold text-teal-700" x-text="fmt(paymentTotals().total)"></div>
+              <div class="text-xs text-teal-500 font-medium">Total</div>
+            </div>
+            <div class="report-tile bg-green-50" :class="{ 'border-green-400': paymentMethodFilter==='Cash' }" @click="setPaymentMethodFilter('Cash')">
+              <div class="text-base font-bold text-green-700" x-text="fmt(paymentTotals().cash)"></div>
+              <div class="text-xs text-green-500 font-medium">Cash</div>
+            </div>
+            <div class="report-tile bg-indigo-50" :class="{ 'border-indigo-400': paymentMethodFilter==='UPI' }" @click="setPaymentMethodFilter('UPI')">
+              <div class="text-base font-bold text-indigo-700" x-text="fmt(paymentTotals().upi)"></div>
+              <div class="text-xs text-indigo-500 font-medium">UPI</div>
+            </div>
+            <div class="report-tile bg-purple-50" :class="{ 'border-purple-400': paymentMethodFilter==='Other' }" @click="setPaymentMethodFilter('Other')">
+              <div class="text-base font-bold text-purple-700" x-text="fmt(paymentTotals().other)"></div>
+              <div class="text-xs text-purple-400 font-medium">Other</div>
+            </div>
+          </div>
+
+          <!-- Payment list -->
+          <div class="card overflow-hidden">
+            <div class="grid grid-cols-5 text-xs font-semibold text-gray-400 px-3 py-2 border-b bg-gray-50">
+              <div>Date</div>
+              <div class="col-span-2">Patient</div>
+              <div class="text-right">Amount</div>
+              <div class="text-center">Method</div>
+            </div>
+            <div x-show="filteredPayments().length === 0" class="text-center py-6 text-gray-400 text-sm">No payments in this range</div>
+            <template x-for="p in filteredPayments()" :key="p.id">
+              <div class="grid grid-cols-5 px-3 py-2.5 border-b border-gray-50 last:border-0 text-sm">
+                <div class="text-gray-500 text-xs" x-text="fDate(p.date)"></div>
+                <div class="col-span-2 font-medium truncate" x-text="(p.patient?.first_name || '') + ' ' + (p.patient?.last_name || '')"></div>
+                <div class="text-right font-semibold text-teal-700" x-text="fmt(p.amount)"></div>
+                <div class="text-center text-xs text-gray-500" x-text="p.method"></div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════════════
+           TAB: PATIENTS
+      ══════════════════════════════════════════════════════════════ -->
+      <div x-show="activeTab === 'patients'" class="p-4">
+
+        <!-- Search + Add -->
+        <div class="flex gap-2 mb-4">
+          <div class="flex-1 relative">
+            <input type="text" x-model="patientSearchTerm" @input.debounce.400ms="loadPatients()"
+                   placeholder="Search name, mobile, UHID…" class="form-input pl-9">
+            <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z"/></svg>
+          </div>
+          <button @click="showAddPatient = true" class="btn-primary flex-shrink-0">+ Add</button>
+        </div>
+
+        <div x-show="patientsLoading" class="text-center py-8 text-gray-400">Loading patients…</div>
+        <div x-show="!patientsLoading && patients.length === 0" class="card p-8 text-center text-gray-400">No patients found</div>
+
+        <!-- Patient rows -->
+        <template x-for="p in patients" :key="p.id">
+          <div class="patient-row" @click="openDrawer(p)">
+            <div class="flex items-center gap-3">
+              <div class="avatar" x-text="initials(p.first_name, p.last_name)"></div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="font-semibold text-gray-900 truncate" x-text="p.first_name + ' ' + p.last_name"></div>
+                  <span class="font-bold text-sm flex-shrink-0" :class="wColor(p.wallet_balance)" x-text="fmt(p.wallet_balance)"></span>
+                </div>
+                <div class="text-xs text-gray-400 mt-0.5" x-text="p.uhid + ' · ' + (p.billing_type || '')"></div>
+                <!-- Mini stats -->
+                <div class="flex gap-3 mt-1.5 text-xs text-gray-500">
+                  <span>📅 <span x-text="pStats(p.id).total"></span></span>
+                  <span class="text-emerald-600">✅ <span x-text="pStats(p.id).present"></span></span>
+                  <span class="text-red-400">❌ <span x-text="pStats(p.id).absent"></span></span>
+                  <span class="text-gray-400">🚫 <span x-text="pStats(p.id).cancelled"></span></span>
+                  <span class="text-teal-600 font-medium" x-text="fmt(pStats(p.id).totalPaid)"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════════════
+           TAB: STAFF
+      ══════════════════════════════════════════════════════════════ -->
+      <div x-show="activeTab === 'staff'" class="p-4">
+        <div class="flex justify-between items-center mb-4">
+          <div class="text-base font-semibold text-gray-700">Staff Members</div>
+          <button @click="showAddStaff = true" class="btn-primary">+ Add Staff</button>
+        </div>
+
+        <div x-show="staffLoading" class="text-center py-8 text-gray-400">Loading staff…</div>
+
+        <template x-for="s in staffMembers" :key="s.id">
+          <div class="patient-row" @click="openStaffDrawer(s)">
+            <div class="flex items-center gap-3">
+              <div class="avatar bg-indigo-50 text-indigo-700" x-text="initials(s.first_name, s.last_name)"></div>
+              <div class="flex-1 min-w-0">
+                <div class="font-semibold text-gray-900" x-text="s.first_name + ' ' + s.last_name"></div>
+                <div class="text-xs text-gray-400 mt-0.5" x-text="(s.role || '') + (s.specialization ? ' · ' + s.specialization : '')"></div>
+                <div class="text-xs text-gray-400" x-text="s.mobile"></div>
+              </div>
+              <svg class="w-4 h-4 text-gray-300 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            </div>
+          </div>
+        </template>
+      </div>
+
+    </div><!-- end scrollable content -->
+
+    <!-- BOTTOM NAVIGATION BAR -->
+    <div class="tab-bar fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 flex max-w-lg mx-auto" style="box-shadow:0 -2px 10px rgba(0,0,0,.06)">
+      <button class="bottom-nav-item" :class="{ active: activeTab==='sessions' }" @click="switchTab('sessions')">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        Sessions
+      </button>
+      <button class="bottom-nav-item" :class="{ active: activeTab==='reports' }" @click="switchTab('reports')">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        Reports
+      </button>
+      <button class="bottom-nav-item" :class="{ active: activeTab==='patients' }" @click="switchTab('patients')">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Patients
+      </button>
+      <button class="bottom-nav-item" :class="{ active: activeTab==='staff' }" @click="switchTab('staff')">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6a4 4 0 11-8 0 4 4 0 018 0zm-8 8a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+        Staff
+      </button>
+    </div>
+  </div>
+
+  <!-- ████████████████████████████████████████████████████████████████
+       PATIENT DRAWER (defined ONCE — used everywhere on this page)
+  ████████████████████████████████████████████████████████████████ -->
+  <div x-show="drawerOpen" class="fixed inset-0 z-40" @click.self="closeDrawer()">
+    <div class="absolute inset-0 modal-bg" @click="closeDrawer()"></div>
+    <div class="drawer-panel absolute right-0 top-0 bottom-0 w-full max-w-sm bg-white flex flex-col shadow-2xl"
+         :class="drawerOpen ? 'open' : 'closed'">
+
+      <!-- Drawer header -->
+      <div class="bg-teal-700 text-white p-4 flex items-center gap-3 safe-top flex-shrink-0">
+        <div x-show="drawerPatient" class="avatar bg-teal-600 text-white text-lg"
+             x-text="drawerPatient ? initials(drawerPatient.first_name, drawerPatient.last_name) : ''"></div>
+        <div class="flex-1 min-w-0" x-show="drawerPatient">
+          <div class="font-bold text-lg truncate" x-text="drawerPatient ? (drawerPatient.first_name + ' ' + drawerPatient.last_name) : ''"></div>
+          <div class="text-teal-200 text-xs" x-text="drawerPatient ? drawerPatient.uhid : ''"></div>
+        </div>
+        <button @click="closeDrawer()" class="p-2 text-teal-200">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Drawer tab bar -->
+      <div class="flex border-b border-gray-100 bg-gray-50 flex-shrink-0 overflow-x-auto">
+        <template x-for="t in ['overview','sessions','payments','notes']" :key="t">
+          <button class="px-4 py-2.5 text-sm font-semibold capitalize whitespace-nowrap border-b-2 transition-colors"
+                  :class="drawerTab===t ? 'border-teal-600 text-teal-700' : 'border-transparent text-gray-400'"
+                  @click="onDrawerTabChange(t)" x-text="t"></button>
+        </template>
+      </div>
+
+      <!-- Drawer content -->
+      <div class="flex-1 overflow-y-auto p-4" x-show="drawerPatient">
+
+        <!-- OVERVIEW TAB -->
+        <div x-show="drawerTab === 'overview'">
+          <!-- Wallet + billing -->
+          <div class="flex gap-3 mb-4">
+            <div class="flex-1 card p-3 text-center" :class="walletBadge()">
+              <div class="text-xs font-medium mb-0.5">Wallet</div>
+              <div class="text-xl font-bold" x-text="fmt(drawerPatient?.wallet_balance)"></div>
+            </div>
+            <div class="flex-1 card p-3 text-center bg-gray-50">
+              <div class="text-xs font-medium text-gray-500 mb-0.5">Dues</div>
+              <div class="text-xl font-bold text-red-500" x-text="fmt(drawerPatient?.current_dues)"></div>
+            </div>
+          </div>
+
+          <!-- This month stats -->
+          <div class="card p-3 mb-4">
+            <div class="text-xs font-semibold text-gray-400 mb-2">THIS MONTH</div>
+            <div class="flex gap-3 text-sm">
+              <span>📅 <span class="font-bold" x-text="drawerStats.total"></span></span>
+              <span class="text-emerald-600">✅ <span class="font-bold" x-text="drawerStats.present"></span></span>
+              <span class="text-red-400">❌ <span class="font-bold" x-text="drawerStats.absent"></span></span>
+              <span class="text-gray-400">🚫 <span class="font-bold" x-text="drawerStats.cancelled"></span></span>
+            </div>
+            <div class="mt-1.5 text-xs text-teal-700 font-semibold">Total Paid: <span x-text="fmt(drawerStats.totalPaid)"></span></div>
+          </div>
+
+          <!-- Patient info (view / edit) -->
+          <template x-if="!editMode">
+            <div class="card p-4 mb-4">
+              <div class="flex items-center justify-between mb-3">
+                <div class="text-xs font-semibold text-gray-400">PATIENT INFO</div>
+                <button @click="editMode = true" class="text-xs text-teal-600 font-semibold">✏️ Edit</button>
+              </div>
+              <div class="space-y-2 text-sm">
+                <div class="flex justify-between"><span class="text-gray-400">Parent</span><span class="font-medium" x-text="drawerPatient?.parent_name || '—'"></span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Mobile</span><span class="font-medium" x-text="drawerPatient?.mobile || '—'"></span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Age</span><span class="font-medium" x-text="patientAge()"></span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Gender</span><span class="font-medium" x-text="drawerPatient?.gender || '—'"></span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Billing</span><span class="font-medium" x-text="drawerPatient?.billing_type || '—'"></span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Rate Code</span><span class="font-medium" x-text="drawerPatient?.assigned_rate_code || '—'"></span></div>
+                <div class="flex justify-between"><span class="text-gray-400">Address</span><span class="font-medium text-right" x-text="drawerPatient?.address || '—'"></span></div>
+              </div>
+            </div>
+          </template>
+
+          <!-- Edit form -->
+          <template x-if="editMode">
+            <div class="card p-4 mb-4">
+              <div class="text-xs font-semibold text-gray-400 mb-3">EDIT PATIENT</div>
+              <div class="space-y-3">
+                <div><label class="form-label">First Name</label><input class="form-input" x-model="editPatch.first_name"></div>
+                <div><label class="form-label">Last Name</label><input class="form-input" x-model="editPatch.last_name"></div>
+                <div><label class="form-label">Mobile</label><input class="form-input" type="tel" x-model="editPatch.mobile"></div>
+                <div><label class="form-label">Parent Name</label><input class="form-input" x-model="editPatch.parent_name"></div>
+                <div><label class="form-label">Address</label><input class="form-input" x-model="editPatch.address"></div>
+                <div>
+                  <label class="form-label">Billing Type</label>
+                  <select class="form-input" x-model="editPatch.billing_type">
+                    <option>Prepaid</option><option>Postpaid</option><option>Package</option>
+                  </select>
+                </div>
+                <div><label class="form-label">Rate Code</label><input class="form-input" x-model="editPatch.assigned_rate_code"></div>
+              </div>
+              <div x-show="editError" class="text-red-500 text-sm mt-2" x-text="editError"></div>
+              <div class="flex gap-2 mt-4">
+                <button @click="savePatientEdits()" class="btn-primary flex-1">Save Changes</button>
+                <button @click="editMode = false" class="btn-ghost flex-1">Cancel</button>
+              </div>
+            </div>
+          </template>
+
+          <!-- WhatsApp -->
+          <div class="card p-4 mb-4">
+            <div class="text-xs font-semibold text-gray-400 mb-2">WHATSAPP</div>
+            <select class="form-input mb-3" x-model="waTemplate">
+              <option value="general">General message</option>
+              <option value="payment">Payment reminder</option>
+              <option value="schedule">Schedule change</option>
+              <option value="report">Report due</option>
+            </select>
+            <a :href="whatsappLink()" target="_blank"
+               class="flex items-center justify-center gap-2 w-full py-2.5 bg-green-500 text-white rounded-xl font-semibold text-sm active:bg-green-600">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+              Send WhatsApp
+            </a>
+          </div>
+
+          <!-- Delete (DPDP) -->
+          <button @click="confirmDeletePatient()" class="w-full py-2.5 text-red-500 border border-red-200 rounded-xl text-sm font-semibold bg-red-50 active:bg-red-100">
+            🗑 Delete Patient (DPDP)
+          </button>
+        </div>
+
+        <!-- SESSIONS TAB -->
+        <div x-show="drawerTab === 'sessions'">
+          <div class="flex gap-2 mb-4 overflow-x-auto pb-1">
+            <button class="tag-btn whitespace-nowrap" :class="{ sel: drawerSessionRange==='next7' }" @click="drawerSessionRange='next7'; loadDrawerSessions()">Next 7 days</button>
+            <button class="tag-btn whitespace-nowrap" :class="{ sel: drawerSessionRange==='last30' }" @click="drawerSessionRange='last30'; loadDrawerSessions()">Last 30 days</button>
+            <button class="tag-btn whitespace-nowrap" :class="{ sel: drawerSessionRange==='thisMonth' }" @click="drawerSessionRange='thisMonth'; loadDrawerSessions()">This Month</button>
+          </div>
+          <div x-show="drawerSessions.length === 0" class="text-center py-8 text-gray-400">No sessions in this range</div>
+          <template x-for="s in drawerSessions" :key="s.id">
+            <div class="card p-3 mb-2 border-l-4" :class="s.status==='Completed' ? 'border-l-emerald-400' : s.status==='Cancelled' ? 'border-l-red-400' : 'border-l-blue-400'">
+              <div class="flex justify-between items-start">
+                <div>
+                  <div class="text-xs text-gray-400" x-text="fDate(s.session_date) + ' · ' + fTime(s.start_time)"></div>
+                  <div class="font-medium text-sm" x-text="s.therapy_name || 'Session'"></div>
+                  <div class="text-xs text-gray-400" x-text="(s.therapist?.first_name || '') + ' ' + (s.therapist?.last_name || '')"></div>
+                </div>
+                <span class="text-xs px-2 py-0.5 rounded-full" :class="badge(s.attendance_status || s.status)" x-text="s.attendance_status || s.status"></span>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- PAYMENTS TAB -->
+        <div x-show="drawerTab === 'payments'">
+          <div class="flex gap-2 mb-4 overflow-x-auto pb-1">
+            <button class="tag-btn whitespace-nowrap" :class="{ sel: drawerPaymentRange==='thisMonth' }" @click="drawerPaymentRange='thisMonth'; loadDrawerPayments()">This Month</button>
+            <button class="tag-btn whitespace-nowrap" :class="{ sel: drawerPaymentRange==='lastMonth' }" @click="drawerPaymentRange='lastMonth'; loadDrawerPayments()">Last Month</button>
+            <button class="tag-btn whitespace-nowrap" :class="{ sel: drawerPaymentRange==='custom' }" @click="drawerPaymentRange='custom'">Custom</button>
+          </div>
+          <div x-show="drawerPaymentRange==='custom'" class="flex gap-2 mb-4">
+            <input type="date" x-model="drawerPaymentFrom" @change="loadDrawerPayments()" class="form-input flex-1">
+            <input type="date" x-model="drawerPaymentTo"   @change="loadDrawerPayments()" class="form-input flex-1">
+          </div>
+          <div x-show="drawerPayments.length === 0" class="text-center py-8 text-gray-400">No payments in this range</div>
+          <template x-for="p in drawerPayments" :key="p.id">
+            <div class="card p-3 mb-2">
+              <div class="flex justify-between items-center">
+                <div>
+                  <div class="font-semibold text-teal-700" x-text="fmt(p.amount)"></div>
+                  <div class="text-xs text-gray-400" x-text="fDate(p.date) + ' · ' + (p.method || '') + ' · ' + (p.purpose || '')"></div>
+                </div>
+                <span class="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full" x-text="p.type"></span>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- NOTES TAB -->
+        <div x-show="drawerTab === 'notes'">
+          <div x-show="drawerNotes.length === 0" class="text-center py-8 text-gray-400">No clinical notes</div>
+          <template x-for="n in drawerNotes" :key="n.id">
+            <div class="card p-3 mb-2">
+              <div class="flex justify-between items-start mb-1">
+                <div class="font-medium text-sm" x-text="n.note_type || 'Note'"></div>
+                <div class="text-xs text-gray-400" x-text="fDate(n.date)"></div>
+              </div>
+              <div class="text-sm text-gray-600" x-text="n.subjective || n.plan || ''"></div>
+              <div x-show="n.therapist" class="text-xs text-gray-400 mt-1" x-text="(n.therapist?.first_name || '') + ' ' + (n.therapist?.last_name || '')"></div>
+            </div>
+          </template>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ████████████████████████████████████████████████████████████████
+       STAFF DRAWER (defined ONCE)
+  ████████████████████████████████████████████████████████████████ -->
+  <div x-show="staffDrawerOpen" class="fixed inset-0 z-40" @click.self="closeStaffDrawer()">
+    <div class="absolute inset-0 modal-bg" @click="closeStaffDrawer()"></div>
+    <div class="drawer-panel absolute right-0 top-0 bottom-0 w-full max-w-sm bg-white flex flex-col shadow-2xl"
+         :class="staffDrawerOpen ? 'open' : 'closed'">
+      <div class="bg-indigo-700 text-white p-4 safe-top flex items-center gap-3 flex-shrink-0">
+        <div class="avatar bg-indigo-600 text-white" x-text="staffDrawerData ? initials(staffDrawerData.first_name, staffDrawerData.last_name) : ''"></div>
+        <div class="flex-1">
+          <div class="font-bold text-lg" x-text="staffDrawerData ? (staffDrawerData.first_name + ' ' + staffDrawerData.last_name) : ''"></div>
+          <div class="text-indigo-200 text-xs" x-text="staffDrawerData ? ((staffDrawerData.role || '') + (staffDrawerData.specialization ? ' · ' + staffDrawerData.specialization : '')) : ''"></div>
+        </div>
+        <button @click="closeStaffDrawer()" class="p-2 text-indigo-200">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4" x-show="staffDrawerData">
+        <!-- Info + edit -->
+        <template x-if="!staffEditMode">
+          <div class="card p-4 mb-4">
+            <div class="flex justify-between items-center mb-3">
+              <div class="text-xs font-semibold text-gray-400">STAFF INFO</div>
+              <button @click="staffEditMode = true" class="text-xs text-indigo-600 font-semibold">✏️ Edit</button>
+            </div>
+            <div class="space-y-2 text-sm">
+              <div class="flex justify-between"><span class="text-gray-400">Mobile</span><span class="font-medium" x-text="staffDrawerData?.mobile || '—'"></span></div>
+              <div class="flex justify-between"><span class="text-gray-400">Role</span><span class="font-medium" x-text="staffDrawerData?.role || '—'"></span></div>
+              <div class="flex justify-between"><span class="text-gray-400">Specialization</span><span class="font-medium" x-text="staffDrawerData?.specialization || '—'"></span></div>
+              <div class="flex justify-between"><span class="text-gray-400">Email</span><span class="font-medium text-right" x-text="staffDrawerData?.email || '—'"></span></div>
+            </div>
+          </div>
+        </template>
+        <template x-if="staffEditMode">
+          <div class="card p-4 mb-4">
+            <div class="text-xs font-semibold text-gray-400 mb-3">EDIT STAFF</div>
+            <div class="space-y-3">
+              <div><label class="form-label">First Name</label><input class="form-input" x-model="staffEditPatch.first_name"></div>
+              <div><label class="form-label">Last Name</label><input class="form-input" x-model="staffEditPatch.last_name"></div>
+              <div><label class="form-label">Mobile</label><input class="form-input" x-model="staffEditPatch.mobile"></div>
+              <div><label class="form-label">Specialization</label><input class="form-input" x-model="staffEditPatch.specialization"></div>
+            </div>
+            <div x-show="staffEditError" class="text-red-500 text-sm mt-2" x-text="staffEditError"></div>
+            <div class="flex gap-2 mt-4">
+              <button @click="saveStaffEdits()" class="btn-primary flex-1">Save</button>
+              <button @click="staffEditMode = false" class="btn-ghost flex-1">Cancel</button>
+            </div>
+          </div>
+        </template>
+
+        <!-- Today's sessions -->
+        <div class="text-xs font-semibold text-gray-400 mb-2">TODAY'S SESSIONS</div>
+        <div x-show="staffDrawerSessions.length === 0" class="text-center py-6 text-gray-400 text-sm">No sessions today</div>
+        <template x-for="s in staffDrawerSessions" :key="s.id">
+          <div class="card p-3 mb-2">
+            <div class="flex justify-between">
+              <div>
+                <div class="font-medium text-sm" x-text="(s.patient?.first_name || '') + ' ' + (s.patient?.last_name || '')"></div>
+                <div class="text-xs text-gray-400" x-text="fTime(s.start_time) + ' · ' + (s.therapy_name || '')"></div>
+              </div>
+              <span class="text-xs px-2 py-0.5 rounded-full h-fit" :class="badge(s.attendance_status || s.status)" x-text="s.attendance_status || s.status"></span>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <!-- ████████████████████████████████████████████████████████████████
+       ADD SESSION MODAL (defined ONCE)
+  ████████████████████████████████████████████████████████████████ -->
+  <div x-show="showAddSession" class="fixed inset-0 z-50 flex items-end" @click.self="showAddSession=false">
+    <div class="absolute inset-0 modal-bg"></div>
+    <div class="modal-box relative w-full bg-white p-5 z-10 max-w-lg mx-auto">
+      <div class="flex justify-between items-center mb-4">
+        <div class="text-base font-bold text-gray-900">Add Session</div>
+        <button @click="showAddSession=false" class="text-gray-400 p-1">✕</button>
+      </div>
+
+      <!-- Patient search -->
+      <div class="mb-3">
+        <label class="form-label">Patient *</label>
+        <div x-show="sessionForm.patient_label" class="flex items-center gap-2 mb-1">
+          <span class="text-sm font-semibold text-teal-700" x-text="sessionForm.patient_label"></span>
+          <button @click="sessionForm.patient_id=''; sessionForm.patient_label=''" class="text-gray-400 text-xs">✕</button>
+        </div>
+        <input x-show="!sessionForm.patient_label" type="text" x-model="patientSearch" @input.debounce.300ms="searchPatientsForSession()"
+               placeholder="Search patient name or UHID…" class="form-input">
+        <div x-show="patientResults.length > 0" class="border border-gray-200 rounded-xl mt-1 bg-white shadow-lg max-h-40 overflow-y-auto">
+          <template x-for="p in patientResults" :key="p.id">
+            <div @click="selectPatientForSession(p)" class="px-3 py-2.5 text-sm cursor-pointer hover:bg-gray-50 border-b border-gray-50 last:border-0">
+              <span class="font-medium" x-text="p.first_name + ' ' + p.last_name"></span>
+              <span class="text-gray-400 ml-2" x-text="p.uhid"></span>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Therapist -->
+      <div class="mb-3">
+        <label class="form-label">Therapist *</label>
+        <select class="form-input" x-model="sessionForm.therapist_id">
+          <option value="">Select therapist…</option>
+          <template x-for="s in staffList" :key="s.id">
+            <option :value="s.id" x-text="s.first_name + ' ' + s.last_name"></option>
+          </template>
+        </select>
+      </div>
+
+      <!-- Therapy type -->
+      <div class="mb-3">
+        <label class="form-label">Therapy Type</label>
+        <select class="form-input" x-model="sessionForm.therapy_name" @change="onTherapyChange()">
+          <option value="">Select therapy…</option>
+          <template x-for="r in masterRates" :key="r.id">
+            <option :value="r.therapy_name" x-text="r.therapy_name + ' (₹' + r.std_price + ')'"></option>
+          </template>
+        </select>
+      </div>
+
+      <!-- Date + Time + Amount -->
+      <div class="grid grid-cols-3 gap-2 mb-3">
+        <div>
+          <label class="form-label">Date *</label>
+          <input type="date" class="form-input" x-model="sessionForm.session_date">
+        </div>
+        <div>
+          <label class="form-label">Time *</label>
+          <input type="time" class="form-input" x-model="sessionForm.start_time">
+        </div>
+        <div>
+          <label class="form-label">Amount ₹</label>
+          <input type="number" class="form-input" x-model.number="sessionForm.amount">
+        </div>
+      </div>
+
+      <!-- Recurrence -->
+      <div class="mb-3">
+        <label class="form-label">Frequency</label>
+        <div class="flex gap-1.5 flex-wrap">
+          <template x-for="opt in [{v:'once',l:'One-time'},{v:'daily',l:'Daily'},{v:'3xweek',l:'3× Week'},{v:'biweekly',l:'Biweekly'},{v:'monthly',l:'Monthly'}]">
+            <button class="tag-btn" :class="{ sel: sessionForm.recurrence===opt.v }" @click="sessionForm.recurrence=opt.v" x-text="opt.l"></button>
+          </template>
+        </div>
+      </div>
+      <div x-show="sessionForm.recurrence !== 'once'" class="mb-3">
+        <label class="form-label">End Date *</label>
+        <input type="date" class="form-input" x-model="sessionForm.recur_end">
+      </div>
+
+      <!-- Notes -->
+      <div class="mb-4">
+        <label class="form-label">Notes</label>
+        <textarea class="form-input" rows="2" x-model="sessionForm.notes" placeholder="Optional…"></textarea>
+      </div>
+
+      <div x-show="sessionFormError" class="text-red-500 text-sm mb-3" x-text="sessionFormError"></div>
+      <button @click="submitAddSession()" :disabled="sessionFormLoading" class="btn-primary w-full">
+        <span x-show="!sessionFormLoading">Save Session</span>
+        <span x-show="sessionFormLoading">Saving…</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ████████████████████████████████████████████████████████████████
+       SESSION EDIT MODAL (defined ONCE)
+  ████████████████████████████████████████████████████████████████ -->
+  <div x-show="editingSession" class="fixed inset-0 z-50 flex items-end" @click.self="editingSession=null">
+    <div class="absolute inset-0 modal-bg"></div>
+    <div class="modal-box relative w-full bg-white p-5 z-10 max-w-lg mx-auto">
+      <div class="flex justify-between items-center mb-4">
+        <div class="font-bold text-gray-900">Edit Session</div>
+        <button @click="editingSession=null" class="text-gray-400 p-1">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="form-label">Date</label><input type="date" class="form-input" x-model="sessionEditPatch.session_date"></div>
+          <div><label class="form-label">Time</label><input type="time" class="form-input" x-model="sessionEditPatch.start_time"></div>
+        </div>
+        <div><label class="form-label">Therapist</label>
+          <select class="form-input" x-model="sessionEditPatch.therapist_id">
+            <template x-for="s in staffList" :key="s.id">
+              <option :value="s.id" x-text="s.first_name + ' ' + s.last_name"></option>
+            </template>
+          </select>
+        </div>
+        <div><label class="form-label">Therapy</label><input class="form-input" x-model="sessionEditPatch.therapy_name"></div>
+        <div><label class="form-label">Amount ₹</label><input type="number" class="form-input" x-model.number="sessionEditPatch.amount"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="form-label">Status</label>
+            <select class="form-input" x-model="sessionEditPatch.status">
+              <option>Scheduled</option><option>Completed</option><option>Cancelled</option>
+            </select>
+          </div>
+          <div><label class="form-label">Attendance</label>
+            <select class="form-input" x-model="sessionEditPatch.attendance_status">
+              <option value="">—</option><option>Present</option><option>Absent</option>
+            </select>
+          </div>
+        </div>
+        <div><label class="form-label">Notes</label><textarea class="form-input" rows="2" x-model="sessionEditPatch.notes"></textarea></div>
+      </div>
+      <div x-show="sessionEditError" class="text-red-500 text-sm mt-2" x-text="sessionEditError"></div>
+      <div class="flex gap-2 mt-4">
+        <button @click="saveSessionEdit()" class="btn-primary flex-1">Save</button>
+        <button @click="editingSession=null" class="btn-ghost flex-1">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ████████████████████████████████████████████████████████████████
+       ADD PATIENT MODAL (defined ONCE)
+  ████████████████████████████████████████████████████████████████ -->
+  <div x-show="showAddPatient" class="fixed inset-0 z-50 flex items-end" @click.self="showAddPatient=false">
+    <div class="absolute inset-0 modal-bg"></div>
+    <div class="modal-box relative w-full bg-white p-5 z-10 max-w-lg mx-auto">
+      <div class="flex justify-between items-center mb-4">
+        <div class="font-bold text-gray-900">New Patient</div>
+        <button @click="showAddPatient=false" class="text-gray-400 p-1">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="form-label">First Name *</label><input class="form-input" x-model="addPatientForm.first_name" placeholder="Aarav"></div>
+          <div><label class="form-label">Last Name</label><input class="form-input" x-model="addPatientForm.last_name" placeholder="Sharma"></div>
+        </div>
+        <div><label class="form-label">Mobile *</label><input type="tel" class="form-input" x-model="addPatientForm.mobile" placeholder="9876543210"></div>
+        <div><label class="form-label">Parent Name</label><input class="form-input" x-model="addPatientForm.parent_name" placeholder="Parent / Guardian"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="form-label">Date of Birth</label><input type="date" class="form-input" x-model="addPatientForm.date_of_birth"></div>
+          <div><label class="form-label">Gender</label>
+            <select class="form-input" x-model="addPatientForm.gender">
+              <option value="">—</option><option>Male</option><option>Female</option><option>Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="form-label">Billing Type</label>
+            <select class="form-input" x-model="addPatientForm.billing_type">
+              <option>Prepaid</option><option>Postpaid</option><option>Package</option>
+            </select>
+          </div>
+          <div><label class="form-label">Rate Code</label>
+            <select class="form-input" x-model="addPatientForm.assigned_rate_code">
+              <option value="">—</option>
+              <template x-for="r in masterRates" :key="r.id">
+                <option :value="r.rate_code" x-text="r.rate_code + ' · ' + r.therapy_name"></option>
+              </template>
+            </select>
+          </div>
+        </div>
+        <div><label class="form-label">City</label><input class="form-input" x-model="addPatientForm.city" placeholder="Raipur"></div>
+      </div>
+      <div x-show="addPatientError" class="text-red-500 text-sm mt-2" x-text="addPatientError"></div>
+      <button @click="submitAddPatient()" :disabled="addPatientLoading" class="btn-primary w-full mt-4">
+        <span x-show="!addPatientLoading">Register Patient</span>
+        <span x-show="addPatientLoading">Saving…</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ████████████████████████████████████████████████████████████████
+       ADD STAFF MODAL (defined ONCE)
+  ████████████████████████████████████████████████████████████████ -->
+  <div x-show="showAddStaff" class="fixed inset-0 z-50 flex items-end" @click.self="showAddStaff=false">
+    <div class="absolute inset-0 modal-bg"></div>
+    <div class="modal-box relative w-full bg-white p-5 z-10 max-w-lg mx-auto">
+      <div class="flex justify-between items-center mb-4">
+        <div class="font-bold text-gray-900">Add Staff</div>
+        <button @click="showAddStaff=false" class="text-gray-400 p-1">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="form-label">First Name *</label><input class="form-input" x-model="addStaffForm.first_name"></div>
+          <div><label class="form-label">Last Name</label><input class="form-input" x-model="addStaffForm.last_name"></div>
+        </div>
+        <div><label class="form-label">Mobile *</label><input type="tel" class="form-input" x-model="addStaffForm.mobile"></div>
+        <div><label class="form-label">Email</label><input type="email" class="form-input" x-model="addStaffForm.email"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="form-label">Role</label>
+            <select class="form-input" x-model="addStaffForm.role">
+              <option>Therapist</option><option>Reception</option><option>Director</option>
+            </select>
+          </div>
+          <div><label class="form-label">Specialization</label><input class="form-input" x-model="addStaffForm.specialization" placeholder="Physio, OT…"></div>
+        </div>
+      </div>
+      <div x-show="addStaffError" class="text-red-500 text-sm mt-2" x-text="addStaffError"></div>
+      <button @click="submitAddStaff()" :disabled="addStaffLoading" class="btn-primary w-full mt-4">
+        <span x-show="!addStaffLoading">Add Staff Member</span>
+        <span x-show="addStaffLoading">Saving…</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- JS: load order matters -->
+  <script src="js/cache.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/api-patients.js"></script>
+  <script src="js/api-sessions.js"></script>
+  <script src="js/api-payments.js"></script>
+  <script src="js/api-stats.js"></script>
+  <script src="js/drawer.js"></script>
+  <script src="js/director.js"></script>
+</body>
+</html>
